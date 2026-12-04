@@ -3,7 +3,8 @@ import java.awt.event.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.security.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.*;
 import java.time.*;
 import java.util.List;
@@ -60,6 +61,71 @@ class ValidationException extends IllegalArgumentException {
 }
 class StorageException extends RuntimeException {
     StorageException(String message, Throwable cause) { super(message,cause); }
+}
+
+// DAO boundary: only this layer knows JDBC and the relational layout.
+interface PaperDao {
+    Paper insert(PaperDraft draft) throws SQLException;
+    Optional<Paper> findById(int id) throws SQLException;
+    Paper updateMetadata(int id, PaperDraft draft) throws SQLException;
+    boolean delete(int id) throws SQLException;
+}
+@FunctionalInterface interface SqlWork<T> { T run(Connection c) throws SQLException; }
+final class DerbyPaperDao implements PaperDao {
+    private final Database database;
+    DerbyPaperDao(Database database) { this.database=Objects.requireNonNull(database); }
+    private <T> T transaction(SqlWork<T> work) throws SQLException {
+        try(Connection c=database.connect()) {
+            c.setAutoCommit(false);
+            c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+            try { T result=work.run(c); c.commit(); return result; }
+            catch(SQLException | RuntimeException e) { c.rollback(); throw e; }
+        }
+    }
+    private static int update(Connection c,String sql,Object... values) throws SQLException {
+        try(PreparedStatement p=c.prepareStatement(sql)) {bind(p,values);return p.executeUpdate();}
+    }
+    private static void bind(PreparedStatement p,Object... values) throws SQLException {
+        for(int i=0;i<values.length;i++) p.setObject(i+1,values[i]);
+    }
+    static String normalize(String s) { return s==null?"":s.trim().toLowerCase(Locale.ROOT); }
+    @Override public Paper insert(PaperDraft d) throws SQLException {return transaction(c->insert(c,d));}
+    private Paper insert(Connection c,PaperDraft d) throws SQLException {
+        Instant now=Instant.now(); int id;
+        try(PreparedStatement p=c.prepareStatement("INSERT INTO PAPERS (TITLE,PUBLICATION_YEAR,JOURNAL,ABSTRACT_TEXT,CREATED_AT,UPDATED_AT) VALUES (?,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)) {
+            bind(p,d.title(),d.year(),d.journal(),d.abstractText(),Timestamp.from(now),Timestamp.from(now));p.executeUpdate();
+            try(ResultSet r=p.getGeneratedKeys()) { if(!r.next())throw new SQLException("Missing generated paper ID");id=r.getInt(1); }
+        }
+        writeChildren(c,id,d);
+        return find(c,id).orElseThrow();
+    }
+    private void writeChildren(Connection c,int id,PaperDraft d) throws SQLException {
+        for(int i=0;i<d.authors().size();i++) update(c,"INSERT INTO PAPER_AUTHORS VALUES (?,?,?)",id,i,d.authors().get(i));
+        for(String tag:d.tags()) update(c,"INSERT INTO PAPER_TAGS VALUES (?,?,?)",id,normalize(tag),tag);
+    }
+    private List<String> strings(Connection c,String sql,int id) throws SQLException {
+        List<String> values=new ArrayList<>();
+        try(PreparedStatement p=c.prepareStatement(sql)){p.setInt(1,id);try(ResultSet r=p.executeQuery()){while(r.next())values.add(r.getString(1));}}
+        return values;
+    }
+    private Paper map(Connection c,ResultSet r) throws SQLException {
+        int id=r.getInt("ID");
+        List<String> authors=strings(c,"SELECT AUTHOR_NAME FROM PAPER_AUTHORS WHERE PAPER_ID=? ORDER BY AUTHOR_ORDER",id);
+        List<String> tags=strings(c,"SELECT TAG_LABEL FROM PAPER_TAGS WHERE PAPER_ID=? ORDER BY TAG_KEY",id);
+        return new Paper(id,new PaperDraft(r.getString("TITLE"),authors,r.getInt("PUBLICATION_YEAR"),r.getString("JOURNAL"),r.getString("ABSTRACT_TEXT"),tags),ReadingStatus.valueOf(r.getString("READING_STATUS")),r.getInt("FAVOURITE")==1,r.getTimestamp("CREATED_AT").toInstant(),r.getTimestamp("UPDATED_AT").toInstant());
+    }
+    private Optional<Paper> find(Connection c,int id) throws SQLException {
+        try(PreparedStatement p=c.prepareStatement("SELECT * FROM PAPERS WHERE ID=?")){p.setInt(1,id);try(ResultSet r=p.executeQuery()){return r.next()?Optional.of(map(c,r)):Optional.empty();}}
+    }
+    private Paper require(Connection c,int id) throws SQLException {return find(c,id).orElseThrow(()->new NotFoundException("Paper no longer exists."));}
+    @Override public Optional<Paper> findById(int id) throws SQLException {return transaction(c->find(c,id));}
+    @Override public Paper updateMetadata(int id,PaperDraft d) throws SQLException {
+        return transaction(c->{require(c,id);update(c,"UPDATE PAPERS SET TITLE=?,PUBLICATION_YEAR=?,JOURNAL=?,ABSTRACT_TEXT=?,UPDATED_AT=? WHERE ID=?",d.title(),d.year(),d.journal(),d.abstractText(),Timestamp.from(Instant.now()),id);
+            update(c,"DELETE FROM PAPER_AUTHORS WHERE PAPER_ID=?",id);update(c,"DELETE FROM PAPER_TAGS WHERE PAPER_ID=?",id);writeChildren(c,id,d);return require(c,id);});
+    }
+    @Override public boolean delete(int id) throws SQLException {
+        return transaction(c->{for(String table:List.of("READING_NOTES","PAPER_TAGS","PAPER_AUTHORS"))update(c,"DELETE FROM "+table+" WHERE PAPER_ID=?",id);return update(c,"DELETE FROM PAPERS WHERE ID=?",id)>0;});
+    }
 }
 
 // Database lifecycle: connections are scoped to operations, never global singletons.
