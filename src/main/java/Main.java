@@ -26,9 +26,7 @@ public final class Main {
             Path logs=Path.of("logs");Files.createDirectories(logs);
             Logger logger=Logger.getLogger("paperkb");logger.setUseParentHandlers(false);
             FileHandler handler=new FileHandler(logs.resolve("application.log").toString(),1000000,3,true);handler.setFormatter(new SimpleFormatter());logger.addHandler(handler);
-            UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
-            for(String key:List.of("Label.font","Button.font","TextField.font","TextArea.font","Table.font","ComboBox.font","CheckBox.font","List.font","TabbedPane.font"))UIManager.put(key,new Font("Segoe UI",Font.PLAIN,13));
-            UIManager.put("control",new Color(246,247,250));
+            Ui.configureAppearance();
             Database database=new Database(Path.of("data","paperkb-db"));database.initialize();
             ExecutorService worker=Executors.newSingleThreadExecutor(r->new Thread(r,"library-worker"));
             SwingUtilities.invokeLater(()->{
@@ -176,7 +174,7 @@ final class LibraryFrame extends JFrame implements LibraryView {
     final JButton previous=new JButton("Previous"),next=new JButton("Next"),search=new JButton("Search"),clear=new JButton("Clear Filters"),refreshButton=new JButton("Refresh");
     final JButton addButton=new JButton("Add Paper"),importButton=new JButton("Import Project 1"),editButton=new JButton("Edit Paper"),deleteButton=new JButton("Delete Paper"),applyStatus=new JButton("Save Status"),favouriteButton=new JButton("Add Favourite"),addNoteButton=new JButton("Add Note"),editNoteButton=new JButton("Edit Note"),deleteNoteButton=new JButton("Delete Note");
     final JComboBox<ReadingStatus> readingStatus=new JComboBox<>(ReadingStatus.values());
-    final JTextArea detailText=Ui.textArea(10,30);
+    final JTextArea detailText=Ui.textArea(10,30),notePreview=Ui.textArea(6,28);
     final DefaultListModel<ReadingNote> notesModel=new DefaultListModel<>();final JList<ReadingNote> notes=new JList<>(notesModel);
     final JPanel topActions=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0)),detailActions=new JPanel(new FlowLayout(FlowLayout.LEFT,6,0)),noteActions=new JPanel(new FlowLayout(FlowLayout.LEFT,6,0));
     private LibraryController controller;private int page=1,maxPage=1;private boolean adjusting,busy;PaperDetail current;
@@ -192,7 +190,7 @@ final class LibraryFrame extends JFrame implements LibraryView {
         int[] widths={45,260,140,60,140,75,65};for(int i=0;i<widths.length;i++)table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         JPanel browser=new JPanel(new BorderLayout(0,8));browser.add(new JScrollPane(table),BorderLayout.CENTER);JPanel paging=new JPanel(new FlowLayout(FlowLayout.LEFT,8,0));paging.add(previous);paging.add(pageLabel);paging.add(next);browser.add(paging,BorderLayout.SOUTH);
         JPanel details=new JPanel(new BorderLayout(0,8));details.setBorder(BorderFactory.createTitledBorder("Selected paper"));detailActions.setLayout(new GridLayout(0,2,6,6));detailActions.add(editButton);detailActions.add(deleteButton);detailActions.add(readingStatus);detailActions.add(applyStatus);detailActions.add(favouriteButton);details.add(detailActions,BorderLayout.NORTH);
-        JPanel notesPanel=new JPanel(new BorderLayout(0,8));notesPanel.add(new JScrollPane(notes),BorderLayout.CENTER);notesPanel.add(noteActions,BorderLayout.SOUTH);notes.setName("notesList");notes.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);noteActions.add(addNoteButton);noteActions.add(editNoteButton);noteActions.add(deleteNoteButton);
+        JPanel notesPanel=new JPanel(new BorderLayout(0,8));JSplitPane noteSplit=new JSplitPane(JSplitPane.VERTICAL_SPLIT,new JScrollPane(notes),new JScrollPane(notePreview));noteSplit.setResizeWeight(.45);notePreview.setText("Select a note to read its complete text.");notesPanel.add(noteSplit,BorderLayout.CENTER);notesPanel.add(noteActions,BorderLayout.SOUTH);notes.setName("notesList");notes.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);noteActions.add(addNoteButton);noteActions.add(editNoteButton);noteActions.add(deleteNoteButton);
         notes.setCellRenderer(new DefaultListCellRenderer(){@Override public Component getListCellRendererComponent(JList<?> list,Object value,int index,boolean selected,boolean focused){JLabel label=(JLabel)super.getListCellRendererComponent(list,value,index,selected,focused);if(value instanceof ReadingNote n){String s=n.text().replace('\n',' ');label.setText("<html>"+Ui.html(s.length()>75?s.substring(0,75)+"...":s)+"<br><small>"+n.updatedAt().toString()+"</small></html>");label.setBorder(new EmptyBorder(8,8,8,8));}return label;}});
         JTabbedPane tabs=new JTabbedPane();tabs.addTab("Details",new JScrollPane(detailText));tabs.addTab("Reading notes",notesPanel);details.add(tabs,BorderLayout.CENTER);
         JSplitPane split=new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,browser,details);split.setResizeWeight(.64);split.setDividerLocation(755);browser.setMinimumSize(new Dimension(480,200));details.setMinimumSize(new Dimension(300,200));root.add(split,BorderLayout.CENTER);
@@ -209,7 +207,7 @@ final class LibraryFrame extends JFrame implements LibraryView {
         favouriteButton.addActionListener(e->{if(current!=null)controller.setFavourite(current.paper().id(),!current.paper().favourite());});
         addNoteButton.addActionListener(e->editNote(null));editNoteButton.addActionListener(e->{if(notes.getSelectedValue()!=null)editNote(notes.getSelectedValue());});
         deleteNoteButton.addActionListener(e->{ReadingNote n=notes.getSelectedValue();if(n!=null&&JOptionPane.showConfirmDialog(this,"Delete the selected reading note?","Confirm note deletion",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)controller.deleteNote(n.paperId(),n.id());});
-        notes.addListSelectionListener(e->updateActions());importButton.addActionListener(e->importFile());
+        notes.addListSelectionListener(e->{ReadingNote n=notes.getSelectedValue();notePreview.setText(n==null?"Select a note to read its complete text.":n.text());notePreview.setCaretPosition(0);updateActions();});importButton.addActionListener(e->importFile());
         getRootPane().registerKeyboardAction(e->{if(addButton.isEnabled())addButton.doClick();},KeyStroke.getKeyStroke(KeyEvent.VK_N,Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()),JComponent.WHEN_IN_FOCUSED_WINDOW);
     }
     private void editPaper(Paper paper){PaperEditorDialog[] dialog={null};dialog[0]=new PaperEditorDialog(this,paper==null?null:paper.metadata(),draft->{if(paper==null)controller.add(draft,dialog[0]::saveCompleted,dialog[0]::saveFailed);else controller.edit(paper.id(),draft,dialog[0]::saveCompleted,dialog[0]::saveFailed);});dialog[0].setVisible(true);}
@@ -275,6 +273,7 @@ final class NoteEditorDialog extends DraftEditor {
 
 final class Ui {
     private Ui(){}
+    static void configureAppearance()throws Exception{UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());for(String key:List.of("Label.font","Button.font","TextField.font","TextArea.font","Table.font","ComboBox.font","CheckBox.font","List.font","TabbedPane.font"))UIManager.put(key,new Font("Segoe UI",Font.PLAIN,13));UIManager.put("control",new Color(246,247,250));}
     static JTextArea textArea(int rows,int columns){JTextArea area=new JTextArea(rows,columns);area.setLineWrap(true);area.setWrapStyleWord(true);area.setEditable(false);area.setMargin(new Insets(12,12,12,12));area.setFont(new Font("Segoe UI",Font.PLAIN,13));return area;}
     static void field(JPanel panel,GridBagConstraints g,int column,String label,JComponent control){g.gridwidth=1;g.gridx=column;g.gridy=0;g.weightx=column==0?2:1;JLabel l=new JLabel(label);l.setLabelFor(control);panel.add(l,g);g.gridy=1;panel.add(control,g);}
     static Integer optionalYear(String s){if(s.trim().isEmpty())return null;try{return Integer.valueOf(s.trim());}catch(NumberFormatException e){throw new ValidationException("Enter a valid publication year.");}}
