@@ -31,6 +31,12 @@ All checks below were performed by Codex in the local workspace on 2026-12-04. T
 
 The final combined gate passed 53/53 cases (45 non-headful and 8 headful), with zero failures, errors, or skips. The updated packaged-startup check also passed after the shutdown safety correction; it handles the legitimate pending-operation close message before retrying a clean close.
 
+## Archive roundtrip
+
+The materials ZIP was extracted to a new temporary ProjectSource directory. `git fsck --no-reflogs` completed without reported integrity problems and the extracted Git worktree was clean. `mvn -Pgui-tests clean test package` in the extracted project passed all 53 tests. The extracted project's `tools/check_packaged_app.ps1` then printed `PACKAGED_PERSISTENCE_OK`, `JAR_STARTUP_AND_CLEAN_CLOSE_OK`, and the wrapper printed `EXTRACTED_BUILD_AND_RUNTIME_OK`.
+
+The final ledger update changes documentation only. Source, dependencies, tests, and standalone JAR are the same as the archive-roundtrip-verified version. The final archive is regenerated to include this record and its commit, then checked for ZIP integrity and required entries.
+
 ## Actual regression evidence
 
 - `GuiSmokeTest.longStorageErrorFitsEditorWidth` failed before the width correction; fixed in `6a0b3f2`.

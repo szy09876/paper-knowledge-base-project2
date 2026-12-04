@@ -20,8 +20,8 @@ Task 7: complete — acf618c; actual TSV, repeated import, duplicate preservatio
 Task 8: complete — 71952a2; asynchronous view/controller and six request-order/identity/failure/page tests GREEN (39 cumulative tests).
 Task 9: complete — 91e3f3b; desktop editor and full GUI workflow tests GREEN. Follow-up real UI fixes cd23017 (full note preview) and 6a0b3f2 (wrapped errors) include regression checks. Screenshot capture uses actual Swing component printing because another application covered the window; no unrelated desktop content is used in project evidence.
 Task 10: complete — 3bddfac; automatic schema, unsupported/unversioned DB, independent lifecycle, second-JVM lock passed. Shaded JAR database persistence and visible startup/clean close passed in an isolated working directory.
-Task 11: in progress — actual template technical slots filled and all four Word-rendered pages inspected. README, architecture, UI review and demo script written. Student-authored sections, GitHub URL, actual contributions and spoken video remain human inputs.
-Task 12: in progress — allowlist packager written; archive roundtrip verification follows final fixes.
+Task 11: technical materials complete — actual template technical slots filled and all four Word-rendered pages inspected. README, architecture, UI review and demo script written. Student-authored sections, GitHub URL, actual contributions and spoken video remain human inputs as confirmed with the user.
+Task 12: materials archive complete — ZIP includes the ordinary .git directory, sources, tests, docs and report draft. Extracted to work/archive-check-9907a5ca511e4db888d838d6122cfb24/ProjectSource; git fsck and clean status passed; mvn -Pgui-tests clean test package passed 53/53 with zero failures/errors/skips; shaded-JAR persistence and visible start/clean-close passed from the extracted copy. A final submission claim is withheld because the spoken video and other confirmed human inputs are absent.
 
 User confirmed no GitHub repository yet and no Project 2 contribution split yet. Preserve these as pending human inputs, not completed compliance items.
 
@@ -34,3 +34,5 @@ Final: minor (deferred): note deletion dialog says selected note without an ID/e
 Final: Ruling: review declined to judge students' contributions/reflections, GitHub publication and final spoken demonstration. Retain these as explicit human delivery requirements in SUBMISSION_STATUS.md; do not fabricate them. Cost if wrong: the package is incomplete for final submission until the students supply these items.
 
 Ruling: use native Microsoft Word read-only PDF export for report rendering because packaged LibreOffice is absent. Actual exported page PNGs inspected; unrelated OOXML parts preserved byte-for-byte. Cost if wrong: rendering on other Word processors may vary; the original template is retained unchanged.
+
+Final handoff: feature/project2 preserved locally; no merge, remote push or publication performed. Original Project 1 ZIP SHA-256 at handoff: C416DA37B56BF446219273274FCD7CD9DA356FD97E255865F337F036F04E1621. Standalone JAR SHA-256: 7124645891DEFCB869C06856FF033F97641F34FE7DAFC037A9ECFBBFDFAB1828.
