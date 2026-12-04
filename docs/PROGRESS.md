@@ -13,6 +13,9 @@ Preflight interfaces: Tasks 2/3 use PaperDraft/Paper consistently; Tasks 3/4/6/7
 Task 1: complete — b52d2f0; Maven baseline package and CUI exit passed. Original SHA-256 recorded.
 Task 2: complete — ce64af7; missing model/database compilation RED, then PaperModelTest and DatabaseTest GREEN (3 tests).
 Task 3: complete — 1ef6f0d; missing DAO RED, then all 9 tests GREEN. Atomic parent/child rollback and disk reopening verified.
-Tasks 4-12: pending.
+Task 4: complete — ce6b58f; SQL filtering, literal wildcards, exact tags, 23-row pagination/clamping, statistics GREEN (13 cumulative tests).
+Task 5: complete — 1e5fd81; required fields, year limits, length, tags, invalid edits GREEN (21 cumulative tests).
+Task 6: complete — 1cf8b1b; reading, favourites, notes ownership/deletion and disk reopen GREEN (27 cumulative tests).
+Tasks 7-12: pending.
 
 Observed compilation issue: wildcard java.security/java.sql imports made Timestamp ambiguous. Narrowed security imports; build and DAO tests then passed. This is actual AI-generated compile-defect evidence, not a fabricated historical defect.

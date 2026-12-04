@@ -53,6 +53,32 @@ record PaperPage(List<Paper> papers, int matchingCount, int page, int pageSize) 
     PaperPage { papers=List.copyOf(papers); }
 }
 record LibraryStatistics(int total, int unread, int reading, int read, int favourites) {}
+record LegacyImportPreview(Path source,String sha256,List<PaperDraft> papers) {
+    LegacyImportPreview { papers=List.copyOf(papers); }
+}
+record ImportResult(int imported,int skipped,boolean alreadyImported) {}
+final class LegacyPaperReader {
+    LegacyImportPreview read(Path file)throws IOException {
+        byte[] bytes=Files.readAllBytes(file);
+        List<String> lines=new String(bytes,StandardCharsets.UTF_8).lines().toList();
+        try {
+            if(lines.isEmpty())throw new IllegalArgumentException();String[] header=lines.get(0).split("\t",-1);
+            if(header.length!=3||!header[0].equals("PAPERKB")||!header[1].equals("1"))throw new IllegalArgumentException();
+            int next=Integer.parseInt(header[2]);if(next<1)throw new IllegalArgumentException();
+            Set<Integer> ids=new HashSet<>();List<PaperDraft> drafts=new ArrayList<>();
+            for(int i=1;i<lines.size();i++) {
+                if(lines.get(i).isBlank())continue;
+                String[] f=lines.get(i).split("\t",-1);if(f.length!=7)throw new IllegalArgumentException();
+                int id=Integer.parseInt(f[0]);if(id<1||id>=next||!ids.add(id))throw new IllegalArgumentException();
+                drafts.add(new PaperDraft(decode(f[1]),decodeList(f[2]),Integer.parseInt(f[3]),decode(f[4]),decode(f[5]),decodeList(f[6])));
+            }
+            return new LegacyImportPreview(file.toAbsolutePath(),HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)),drafts);
+        } catch(IllegalArgumentException e) {throw new IOException("Invalid Project 1 file: check the version, IDs, and encoded records.",e);}
+          catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
+    private String decode(String s){return new String(Base64.getDecoder().decode(s),StandardCharsets.UTF_8);}
+    private List<String> decodeList(String s){return s.isEmpty()?List.of():Arrays.stream(s.split(",",-1)).map(this::decode).toList();}
+}
 class NotFoundException extends RuntimeException {
     NotFoundException(String message) { super(message); }
 }
@@ -104,11 +130,17 @@ class PaperService {
     ReadingNote addNote(int id,String value){id(id);String clean=text(value,"Note",10000);return store(()->dao.addNote(id,clean));}
     ReadingNote editNote(int id,int noteId,String value){id(id);String clean=text(value,"Note",10000);return store(()->dao.updateNote(id,noteId,clean));}
     boolean deleteNote(int id,int noteId){id(id);return store(()->dao.deleteNote(id,noteId));}
+    LegacyImportPreview previewImport(Path file) {
+        try {LegacyImportPreview p=new LegacyPaperReader().read(file);return new LegacyImportPreview(p.source(),p.sha256(),p.papers().stream().map(this::validate).toList());}
+        catch(IOException e){throw new ValidationException("Cannot import this file. "+e.getMessage());}
+    }
+    ImportResult importPapers(LegacyImportPreview p){if(p==null||p.sha256()==null||!p.sha256().matches("[0-9a-f]{64}"))throw new ValidationException("Invalid import preview.");LegacyImportPreview clean=new LegacyImportPreview(p.source(),p.sha256(),p.papers().stream().map(this::validate).toList());return store(()->dao.importBatch(clean));}
 }
 @FunctionalInterface interface SqlWorkNoConnection<T>{T run()throws SQLException;}
 
 // DAO boundary: only this layer knows JDBC and the relational layout.
 interface PaperDao {
+    ImportResult importBatch(LegacyImportPreview preview)throws SQLException;
     Paper setStatus(int id,ReadingStatus status) throws SQLException;
     Paper setFavourite(int id,boolean favourite) throws SQLException;
     List<ReadingNote> notes(int paperId) throws SQLException;
@@ -126,6 +158,19 @@ interface PaperDao {
 final class DerbyPaperDao implements PaperDao {
     private final Database database;
     DerbyPaperDao(Database database) { this.database=Objects.requireNonNull(database); }
+    private String duplicateKey(PaperDraft d) {
+        List<String> pieces=new ArrayList<>();pieces.add(normalize(d.title()));pieces.add(Integer.toString(d.year()));pieces.add(normalize(d.journal()));pieces.addAll(d.authors().stream().map(DerbyPaperDao::normalize).toList());
+        return pieces.stream().map(s->s.length()+":"+s).reduce("",String::concat);
+    }
+    @Override public ImportResult importBatch(LegacyImportPreview preview)throws SQLException {
+        return transaction(c->{
+            try(PreparedStatement p=c.prepareStatement("SELECT IMPORTED_COUNT,SKIPPED_COUNT FROM IMPORT_HISTORY WHERE CONTENT_HASH=?")){p.setString(1,preview.sha256());try(ResultSet r=p.executeQuery()){if(r.next())return new ImportResult(0,preview.papers().size(),true);}}
+            Set<String> existing=new HashSet<>();try(Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT * FROM PAPERS")){while(r.next())existing.add(duplicateKey(map(c,r).metadata()));}
+            int imported=0,skipped=0;for(PaperDraft d:preview.papers()){if(!existing.add(duplicateKey(d))){skipped++;continue;}insert(c,d);imported++;}
+            update(c,"INSERT INTO IMPORT_HISTORY VALUES (?,?,?,?)",preview.sha256(),Timestamp.from(Instant.now()),imported,skipped);
+            return new ImportResult(imported,skipped,false);
+        });
+    }
     @Override public Paper setStatus(int id,ReadingStatus status)throws SQLException {return transaction(c->{require(c,id);update(c,"UPDATE PAPERS SET READING_STATUS=?,UPDATED_AT=? WHERE ID=?",status.name(),Timestamp.from(Instant.now()),id);return require(c,id);});}
     @Override public Paper setFavourite(int id,boolean favourite)throws SQLException {return transaction(c->{require(c,id);update(c,"UPDATE PAPERS SET FAVOURITE=?,UPDATED_AT=? WHERE ID=?",favourite?1:0,Timestamp.from(Instant.now()),id);return require(c,id);});}
     private ReadingNote mapNote(ResultSet r)throws SQLException {return new ReadingNote(r.getInt("ID"),r.getInt("PAPER_ID"),r.getString("NOTE_TEXT"),r.getTimestamp("CREATED_AT").toInstant(),r.getTimestamp("UPDATED_AT").toInstant());}
