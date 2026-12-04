@@ -65,6 +65,8 @@ class StorageException extends RuntimeException {
 
 // DAO boundary: only this layer knows JDBC and the relational layout.
 interface PaperDao {
+    PaperPage search(PaperFilter filter,int page,int pageSize) throws SQLException;
+    LibraryStatistics statistics() throws SQLException;
     Paper insert(PaperDraft draft) throws SQLException;
     Optional<Paper> findById(int id) throws SQLException;
     Paper updateMetadata(int id, PaperDraft draft) throws SQLException;
@@ -74,6 +76,34 @@ interface PaperDao {
 final class DerbyPaperDao implements PaperDao {
     private final Database database;
     DerbyPaperDao(Database database) { this.database=Objects.requireNonNull(database); }
+    private record Query(String where,List<Object> values) {}
+    private Query query(PaperFilter f) {
+        List<String> predicates=new ArrayList<>(); List<Object> values=new ArrayList<>();
+        String keyword=normalize(f.keyword()),author=normalize(f.author()),tag=normalize(f.tag());
+        if(!keyword.isEmpty()) {predicates.add("(LOWER(P.TITLE) LIKE ? ESCAPE '!' OR LOWER(P.ABSTRACT_TEXT) LIKE ? ESCAPE '!')"); values.add(like(keyword));values.add(like(keyword));}
+        if(!author.isEmpty()) {predicates.add("EXISTS (SELECT 1 FROM PAPER_AUTHORS A WHERE A.PAPER_ID=P.ID AND LOWER(A.AUTHOR_NAME) LIKE ? ESCAPE '!')");values.add(like(author));}
+        if(!tag.isEmpty()) {predicates.add("EXISTS (SELECT 1 FROM PAPER_TAGS T WHERE T.PAPER_ID=P.ID AND T.TAG_KEY=?)");values.add(tag);}
+        if(f.fromYear()!=null){predicates.add("P.PUBLICATION_YEAR>=?");values.add(f.fromYear());}
+        if(f.toYear()!=null){predicates.add("P.PUBLICATION_YEAR<=?");values.add(f.toYear());}
+        if(f.status()!=null){predicates.add("P.READING_STATUS=?");values.add(f.status().name());}
+        if(f.favouritesOnly())predicates.add("P.FAVOURITE=1");
+        return new Query(predicates.isEmpty()?"":" WHERE "+String.join(" AND ",predicates),values);
+    }
+    private String like(String text) {return "%"+text.replace("!","!!").replace("%","!%").replace("_","!_")+"%";}
+    @Override public PaperPage search(PaperFilter filter,int page,int pageSize) throws SQLException {
+        if(page<1||pageSize<1||pageSize>100)throw new IllegalArgumentException("Page must be positive; page size must be 1-100.");
+        return transaction(c->{Query q=query(filter);int count;
+            try(PreparedStatement p=c.prepareStatement("SELECT COUNT(*) FROM PAPERS P"+q.where())){bind(p,q.values().toArray());try(ResultSet r=p.executeQuery()){r.next();count=r.getInt(1);}}
+            int effective=Math.min(page,Math.max(1,(count+pageSize-1)/pageSize));
+            List<Object> v=new ArrayList<>(q.values());v.add((effective-1)*pageSize);v.add(pageSize);
+            List<Paper> papers=new ArrayList<>();
+            try(PreparedStatement p=c.prepareStatement("SELECT P.* FROM PAPERS P"+q.where()+" ORDER BY P.ID DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY")){bind(p,v.toArray());try(ResultSet r=p.executeQuery()){while(r.next())papers.add(map(c,r));}}
+            return new PaperPage(papers,count,effective,pageSize);
+        });
+    }
+    @Override public LibraryStatistics statistics() throws SQLException {
+        return transaction(c->{try(Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT COUNT(*), COALESCE(SUM(CASE WHEN READING_STATUS='UNREAD' THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN READING_STATUS='READING' THEN 1 ELSE 0 END),0), COALESCE(SUM(CASE WHEN READING_STATUS='READ' THEN 1 ELSE 0 END),0),COALESCE(SUM(FAVOURITE),0) FROM PAPERS")) {r.next();return new LibraryStatistics(r.getInt(1),r.getInt(2),r.getInt(3),r.getInt(4),r.getInt(5));}});
+    }
     private <T> T transaction(SqlWork<T> work) throws SQLException {
         try(Connection c=database.connect()) {
             c.setAutoCommit(false);

@@ -10,4 +10,9 @@ Ruling: Use this portable tracked ledger rather than Bash-only task scripts on W
 
 Preflight interfaces: Tasks 2/3 use PaperDraft/Paper consistently; Tasks 3/4/6/7 grow PaperDao atomically; Tasks 5/6/7 grow PaperService; Tasks 8/9 connect view and controller; Tasks 10/12 use the same executable JAR and Maven entry point. No unresolved contract conflict.
 
-Tasks 1-12: pending.
+Task 1: complete — b52d2f0; Maven baseline package and CUI exit passed. Original SHA-256 recorded.
+Task 2: complete — ce64af7; missing model/database compilation RED, then PaperModelTest and DatabaseTest GREEN (3 tests).
+Task 3: complete — 1ef6f0d; missing DAO RED, then all 9 tests GREEN. Atomic parent/child rollback and disk reopening verified.
+Tasks 4-12: pending.
+
+Observed compilation issue: wildcard java.security/java.sql imports made Timestamp ambiguous. Narrowed security imports; build and DAO tests then passed. This is actual AI-generated compile-defect evidence, not a fabricated historical defect.
