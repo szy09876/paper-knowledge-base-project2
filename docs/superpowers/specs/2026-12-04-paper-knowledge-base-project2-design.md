@@ -2,7 +2,7 @@
 
 Date: 2026-12-04
 
-Status: The user approved the proposed feature scope and technology approach. This written specification is awaiting review. Product implementation has not started.
+Status: The user approved the proposed feature scope and technology approach, then approved this written specification on 2026-12-04. Implementation planning is authorized. Product implementation has not started.
 
 ## 1. Outcome and sources
 
