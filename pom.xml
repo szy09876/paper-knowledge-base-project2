@@ -50,5 +50,5 @@
             </plugin>
         </plugins>
     </build>
-    <profiles><profile><id>gui-tests</id><build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><configuration><excludedGroups>none</excludedGroups></configuration></plugin></plugins></build></profile></profiles>
+    <profiles><profile><id>gui-tests</id><build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><configuration><excludedGroups>Headful &amp;&amp; !Headful</excludedGroups></configuration></plugin></plugins></build></profile></profiles>
 </project>

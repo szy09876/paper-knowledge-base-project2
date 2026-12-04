@@ -174,6 +174,8 @@ final class LibraryFrame extends JFrame implements LibraryView {
     final JCheckBox favouriteFilter=new JCheckBox("Favourites only");
     final JLabel summary=new JLabel("Loading library..."),pageLabel=new JLabel("Page 1"),message=new JLabel("Ready");
     final JButton previous=new JButton("Previous"),next=new JButton("Next"),search=new JButton("Search"),clear=new JButton("Clear Filters"),refreshButton=new JButton("Refresh");
+    final JButton addButton=new JButton("Add Paper"),importButton=new JButton("Import Project 1"),editButton=new JButton("Edit Paper"),deleteButton=new JButton("Delete Paper"),applyStatus=new JButton("Save Status"),favouriteButton=new JButton("Add Favourite"),addNoteButton=new JButton("Add Note"),editNoteButton=new JButton("Edit Note"),deleteNoteButton=new JButton("Delete Note");
+    final JComboBox<ReadingStatus> readingStatus=new JComboBox<>(ReadingStatus.values());
     final JTextArea detailText=Ui.textArea(10,30);
     final DefaultListModel<ReadingNote> notesModel=new DefaultListModel<>();final JList<ReadingNote> notes=new JList<>(notesModel);
     final JPanel topActions=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0)),detailActions=new JPanel(new FlowLayout(FlowLayout.LEFT,6,0)),noteActions=new JPanel(new FlowLayout(FlowLayout.LEFT,6,0));
@@ -182,25 +184,37 @@ final class LibraryFrame extends JFrame implements LibraryView {
         super("Paper Knowledge Base | Project 2");setName("libraryFrame");setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);setMinimumSize(new Dimension(1000,650));setSize(1260,730);setLocationRelativeTo(null);
         JPanel root=new JPanel(new BorderLayout(0,14));root.setBorder(new EmptyBorder(18,20,12,20));setContentPane(root);
         JPanel north=new JPanel();north.setLayout(new BoxLayout(north,BoxLayout.Y_AXIS));
-        JPanel header=new JPanel(new BorderLayout());JLabel title=new JLabel("Paper Knowledge Base");title.setFont(new Font("Segoe UI",Font.BOLD,24));header.add(title,BorderLayout.WEST);topActions.add(refreshButton);header.add(topActions,BorderLayout.EAST);north.add(header);north.add(Box.createVerticalStrut(12));
+        JPanel header=new JPanel(new BorderLayout());JLabel title=new JLabel("Paper Knowledge Base");title.setFont(new Font("Segoe UI",Font.BOLD,24));header.add(title,BorderLayout.WEST);topActions.add(importButton);topActions.add(refreshButton);topActions.add(addButton);header.add(topActions,BorderLayout.EAST);north.add(header);north.add(Box.createVerticalStrut(12));
         JPanel filters=new JPanel(new GridBagLayout());GridBagConstraints g=new GridBagConstraints();g.insets=new Insets(3,0,3,10);g.fill=GridBagConstraints.HORIZONTAL;g.gridy=0;
         Ui.field(filters,g,0,"Keyword",keyword);Ui.field(filters,g,1,"Author",author);Ui.field(filters,g,2,"Tag",tag);Ui.field(filters,g,3,"From year",fromYear);Ui.field(filters,g,4,"To year",toYear);Ui.field(filters,g,5,"Reading status",statusFilter);
         JPanel filterActions=new JPanel(new FlowLayout(FlowLayout.LEFT,8,0));filterActions.add(favouriteFilter);filterActions.add(search);filterActions.add(clear);g.gridx=0;g.gridy=2;g.gridwidth=6;filters.add(filterActions,g);north.add(filters);north.add(Box.createVerticalStrut(10));summary.setFont(summary.getFont().deriveFont(Font.BOLD));north.add(summary);root.add(north,BorderLayout.NORTH);
         table.setName("paperTable");table.setRowHeight(30);table.setAutoCreateRowSorter(true);table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);table.setFillsViewportHeight(true);table.getTableHeader().setReorderingAllowed(false);
         int[] widths={45,260,140,60,140,75,65};for(int i=0;i<widths.length;i++)table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         JPanel browser=new JPanel(new BorderLayout(0,8));browser.add(new JScrollPane(table),BorderLayout.CENTER);JPanel paging=new JPanel(new FlowLayout(FlowLayout.LEFT,8,0));paging.add(previous);paging.add(pageLabel);paging.add(next);browser.add(paging,BorderLayout.SOUTH);
-        JPanel details=new JPanel(new BorderLayout(0,8));details.setBorder(BorderFactory.createTitledBorder("Selected paper"));details.add(detailActions,BorderLayout.NORTH);
-        JPanel notesPanel=new JPanel(new BorderLayout(0,8));notesPanel.add(new JScrollPane(notes),BorderLayout.CENTER);notesPanel.add(noteActions,BorderLayout.SOUTH);notes.setName("notesList");notes.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        JPanel details=new JPanel(new BorderLayout(0,8));details.setBorder(BorderFactory.createTitledBorder("Selected paper"));detailActions.setLayout(new GridLayout(0,2,6,6));detailActions.add(editButton);detailActions.add(deleteButton);detailActions.add(readingStatus);detailActions.add(applyStatus);detailActions.add(favouriteButton);details.add(detailActions,BorderLayout.NORTH);
+        JPanel notesPanel=new JPanel(new BorderLayout(0,8));notesPanel.add(new JScrollPane(notes),BorderLayout.CENTER);notesPanel.add(noteActions,BorderLayout.SOUTH);notes.setName("notesList");notes.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);noteActions.add(addNoteButton);noteActions.add(editNoteButton);noteActions.add(deleteNoteButton);
+        notes.setCellRenderer(new DefaultListCellRenderer(){@Override public Component getListCellRendererComponent(JList<?> list,Object value,int index,boolean selected,boolean focused){JLabel label=(JLabel)super.getListCellRendererComponent(list,value,index,selected,focused);if(value instanceof ReadingNote n){String s=n.text().replace('\n',' ');label.setText("<html>"+Ui.html(s.length()>75?s.substring(0,75)+"...":s)+"<br><small>"+n.updatedAt().toString()+"</small></html>");label.setBorder(new EmptyBorder(8,8,8,8));}return label;}});
         JTabbedPane tabs=new JTabbedPane();tabs.addTab("Details",new JScrollPane(detailText));tabs.addTab("Reading notes",notesPanel);details.add(tabs,BorderLayout.CENTER);
         JSplitPane split=new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,browser,details);split.setResizeWeight(.64);split.setDividerLocation(755);browser.setMinimumSize(new Dimension(480,200));details.setMinimumSize(new Dimension(300,200));root.add(split,BorderLayout.CENTER);
         root.add(message,BorderLayout.SOUTH);clearDetail();previous.setEnabled(false);next.setEnabled(false);
-        keyword.setName("keyword");author.setName("author");tag.setName("tag");fromYear.setName("fromYear");toYear.setName("toYear");search.setName("search");
+        keyword.setName("keyword");author.setName("author");tag.setName("tag");fromYear.setName("fromYear");toYear.setName("toYear");search.setName("search");addButton.setName("addPaper");editButton.setName("editPaper");deleteButton.setName("deletePaper");addNoteButton.setName("addNote");
     }
     void attach(LibraryController controller,Runnable close){this.controller=controller;refreshButton.addActionListener(e->controller.refresh());search.addActionListener(e->search());clear.addActionListener(e->{keyword.setText("");author.setText("");tag.setText("");fromYear.setText("");toYear.setText("");statusFilter.setSelectedIndex(0);favouriteFilter.setSelected(false);search();});
         for(JTextField f:List.of(keyword,author,tag,fromYear,toYear))f.addActionListener(e->search());previous.addActionListener(e->searchPage(page-1));next.addActionListener(e->searchPage(page+1));
         table.getSelectionModel().addListSelectionListener(e->{if(!e.getValueIsAdjusting()&&!adjusting){int row=table.getSelectedRow();controller.select(row<0?null:model.paperAt(table.convertRowIndexToModel(row)).id());}});
         addWindowListener(new WindowAdapter(){@Override public void windowClosing(WindowEvent e){close.run();}});
+        addButton.addActionListener(e->editPaper(null));editButton.addActionListener(e->{if(current!=null)editPaper(current.paper());});
+        deleteButton.addActionListener(e->{if(current!=null){Paper p=current.paper();if(JOptionPane.showConfirmDialog(this,"Delete paper #"+p.id()+"?\n"+p.metadata().title()+"\nAll of its reading notes will also be deleted.","Confirm paper deletion",JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE)==JOptionPane.YES_OPTION)controller.delete(p.id());}});
+        applyStatus.addActionListener(e->{if(current!=null)controller.setStatus(current.paper().id(),(ReadingStatus)readingStatus.getSelectedItem());});
+        favouriteButton.addActionListener(e->{if(current!=null)controller.setFavourite(current.paper().id(),!current.paper().favourite());});
+        addNoteButton.addActionListener(e->editNote(null));editNoteButton.addActionListener(e->{if(notes.getSelectedValue()!=null)editNote(notes.getSelectedValue());});
+        deleteNoteButton.addActionListener(e->{ReadingNote n=notes.getSelectedValue();if(n!=null&&JOptionPane.showConfirmDialog(this,"Delete the selected reading note?","Confirm note deletion",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)controller.deleteNote(n.paperId(),n.id());});
+        notes.addListSelectionListener(e->updateActions());importButton.addActionListener(e->importFile());
+        getRootPane().registerKeyboardAction(e->{if(addButton.isEnabled())addButton.doClick();},KeyStroke.getKeyStroke(KeyEvent.VK_N,Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()),JComponent.WHEN_IN_FOCUSED_WINDOW);
     }
+    private void editPaper(Paper paper){PaperEditorDialog[] dialog={null};dialog[0]=new PaperEditorDialog(this,paper==null?null:paper.metadata(),draft->{if(paper==null)controller.add(draft,dialog[0]::saveCompleted,dialog[0]::saveFailed);else controller.edit(paper.id(),draft,dialog[0]::saveCompleted,dialog[0]::saveFailed);});dialog[0].setVisible(true);}
+    private void editNote(ReadingNote note){if(current==null)return;int paperId=current.paper().id();NoteEditorDialog[] dialog={null};dialog[0]=new NoteEditorDialog(this,note==null?null:note.text(),value->{if(note==null)controller.addNote(paperId,value,dialog[0]::saveCompleted,dialog[0]::saveFailed);else controller.editNote(paperId,note.id(),value,dialog[0]::saveCompleted,dialog[0]::saveFailed);});dialog[0].setVisible(true);}
+    private void importFile(){JFileChooser chooser=new JFileChooser();chooser.setDialogTitle("Select a Project 1 papers.tsv file");if(chooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;controller.previewImport(chooser.getSelectedFile().toPath(),p->{if(JOptionPane.showConfirmDialog(this,"Import "+p.papers().size()+" paper(s) from "+p.source().getFileName()+"?\nNew database IDs will be assigned. Existing duplicates are skipped.\nYour original file will not be changed.","Confirm Project 1 import",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION)controller.importPapers(p);});}
     private void search(){searchPage(1);}
     private void searchPage(int requested){try{ReadingStatus status=statusFilter.getSelectedIndex()==0?null:ReadingStatus.values()[statusFilter.getSelectedIndex()-1];controller.search(new PaperFilter(keyword.getText(),author.getText(),Ui.optionalYear(fromYear.getText()),Ui.optionalYear(toYear.getText()),tag.getText(),status,favouriteFilter.isSelected()),requested);}catch(ValidationException e){showError(e.getMessage());}}
     @Override public void showLibrary(LibrarySnapshot s){
@@ -208,12 +222,55 @@ final class LibraryFrame extends JFrame implements LibraryView {
         page=s.page().page();maxPage=Math.max(1,(s.page().matchingCount()+19)/20);pageLabel.setText("Page "+page+" of "+maxPage+"  |  "+s.page().matchingCount()+" matching");LibraryStatistics t=s.statistics();summary.setText("Library: "+t.total()+" papers   |   Unread "+t.unread()+"   Reading "+t.reading()+"   Read "+t.read()+"   Favourites "+t.favourites());
         if(s.page().papers().isEmpty()){clearDetail();detailText.setText(t.total()==0?"Your library is empty.\n\nAdd a paper or import your Project 1 file to get started.":"No papers match these filters.\n\nTry a different search or clear the filters.");}updateActions();
     }
-    @Override public void showDetail(PaperDetail detail){current=detail;Paper p=detail.paper();PaperDraft d=p.metadata();detailText.setText(d.title()+"\n\n"+String.join(", ",d.authors())+"\n"+d.year()+" | "+d.journal()+"\n\nReading status: "+p.status()+"\nFavourite: "+(p.favourite()?"Yes":"No")+"\nTags: "+String.join(", ",d.tags())+"\n\nAbstract\n"+d.abstractText()+"\n\nPaper ID: "+p.id());detailText.setCaretPosition(0);notesModel.clear();detail.notes().forEach(notesModel::addElement);updateActions();}
+    @Override public void showDetail(PaperDetail detail){current=detail;Paper p=detail.paper();PaperDraft d=p.metadata();detailText.setText(d.title()+"\n\n"+String.join(", ",d.authors())+"\n"+d.year()+" | "+d.journal()+"\n\nReading status: "+p.status()+"\nFavourite: "+(p.favourite()?"Yes":"No")+"\nTags: "+String.join(", ",d.tags())+"\n\nAbstract\n"+d.abstractText()+"\n\nPaper ID: "+p.id());detailText.setCaretPosition(0);readingStatus.setSelectedItem(p.status());favouriteButton.setText(p.favourite()?"Remove Favourite":"Add Favourite");notesModel.clear();detail.notes().forEach(notesModel::addElement);updateActions();}
     @Override public void clearDetail(){current=null;detailText.setText("Select a paper to see its details and reading notes.");notesModel.clear();updateActions();}
     @Override public void showError(String text){message.setForeground(new Color(160,35,35));message.setText(text);JOptionPane.showMessageDialog(this,text,"Library operation",JOptionPane.ERROR_MESSAGE);}
     @Override public void showBusy(boolean busy){this.busy=busy;setCursor(Cursor.getPredefinedCursor(busy?Cursor.WAIT_CURSOR:Cursor.DEFAULT_CURSOR));refreshButton.setEnabled(!busy);updateActions();}
     @Override public void showMessage(String text){message.setForeground(new Color(30,95,55));message.setText(text);}
-    void updateActions(){previous.setEnabled(!busy&&page>1);next.setEnabled(!busy&&page<maxPage);}
+    void updateActions(){previous.setEnabled(!busy&&page>1);next.setEnabled(!busy&&page<maxPage);for(JButton b:List.of(addButton,importButton))b.setEnabled(!busy);for(JComponent c:List.of(editButton,deleteButton,readingStatus,applyStatus,favouriteButton,addNoteButton))c.setEnabled(!busy&&current!=null);for(JButton b:List.of(editNoteButton,deleteNoteButton))b.setEnabled(!busy&&current!=null&&notes.getSelectedValue()!=null);}
+}
+
+// Editors keep drafts until a successful save or an explicit discard decision.
+abstract class DraftEditor extends JDialog {
+    final JButton saveButton=new JButton("Save"),cancelButton=new JButton("Cancel");
+    final JLabel errorLabel=new JLabel(" ");final JPanel form=new JPanel(new GridBagLayout());
+    private String initialSnapshot="";boolean saving;BooleanSupplier discardDecision;
+    DraftEditor(Window owner,String title){
+        super(owner,title,ModalityType.DOCUMENT_MODAL);setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        JPanel root=new JPanel(new BorderLayout(0,12));root.setBorder(new EmptyBorder(18,20,18,20));setContentPane(root);root.add(new JScrollPane(form),BorderLayout.CENTER);
+        JPanel bottom=new JPanel(new BorderLayout(0,10));errorLabel.setForeground(new Color(165,35,35));bottom.add(errorLabel,BorderLayout.NORTH);JPanel actions=new JPanel(new FlowLayout(FlowLayout.RIGHT));actions.add(cancelButton);actions.add(saveButton);bottom.add(actions,BorderLayout.SOUTH);root.add(bottom,BorderLayout.SOUTH);
+        saveButton.setName("save");cancelButton.setName("cancel");cancelButton.addActionListener(e->requestClose());saveButton.addActionListener(e->startSave());getRootPane().setDefaultButton(saveButton);
+        getRootPane().registerKeyboardAction(e->requestClose(),KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE,0),JComponent.WHEN_IN_FOCUSED_WINDOW);
+        addWindowListener(new WindowAdapter(){@Override public void windowClosing(WindowEvent e){requestClose();}});
+    }
+    void field(int row,String name,JComponent component,boolean stretch){GridBagConstraints g=new GridBagConstraints();g.gridx=0;g.gridy=row;g.weightx=0;g.anchor=GridBagConstraints.NORTHWEST;g.insets=new Insets(6,0,6,12);JLabel label=new JLabel(name);label.setLabelFor(component instanceof JScrollPane scroll?scroll.getViewport().getView():component);form.add(label,g);g.gridx=1;g.weightx=1;g.fill=stretch?GridBagConstraints.BOTH:GridBagConstraints.HORIZONTAL;g.weighty=stretch?1:0;form.add(component,g);}
+    void rememberInitial(){initialSnapshot=snapshot();}
+    abstract String snapshot();
+    abstract void startSave();
+    void requestClose(){if(saving){errorLabel.setText("Wait for the save to finish.");return;}if(!initialSnapshot.equals(snapshot())){boolean discard=discardDecision!=null?discardDecision.getAsBoolean():JOptionPane.showConfirmDialog(this,"Discard your unsaved changes?","Unsaved changes",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION;if(!discard)return;}dispose();}
+    void setSaving(){saving=true;saveButton.setEnabled(false);cancelButton.setEnabled(false);Ui.setEnabledRecursively(form,false);errorLabel.setText("Saving...");}
+    void saveFailed(String error){saving=false;saveButton.setEnabled(true);cancelButton.setEnabled(true);Ui.setEnabledRecursively(form,true);errorLabel.setText("<html>"+Ui.html(error)+"</html>");}
+    void saveCompleted(){saving=false;dispose();}
+}
+final class PaperEditorDialog extends DraftEditor {
+    final JTextField titleField=new JTextField(35),authorsField=new JTextField(35),yearField=new JTextField(8),journalField=new JTextField(35),tagsField=new JTextField(35);
+    final JTextArea abstractField=new JTextArea(8,35);private final Consumer<PaperDraft> save;
+    PaperEditorDialog(Window owner,PaperDraft initial,Consumer<PaperDraft> save){
+        super(owner,initial==null?"Add Paper":"Edit Paper");this.save=save;setName("paperEditor");
+        abstractField.setLineWrap(true);abstractField.setWrapStyleWord(true);
+        field(0,"Title *",titleField,false);field(1,"Authors * (comma-separated)",authorsField,false);field(2,"Publication year *",yearField,false);field(3,"Journal *",journalField,false);field(4,"Tags * (comma-separated)",tagsField,false);field(5,"Abstract *",new JScrollPane(abstractField),true);
+        titleField.setName("paperTitle");authorsField.setName("paperAuthors");yearField.setName("paperYear");journalField.setName("paperJournal");tagsField.setName("paperTags");abstractField.setName("paperAbstract");
+        if(initial!=null){titleField.setText(initial.title());authorsField.setText(String.join(", ",initial.authors()));yearField.setText(Integer.toString(initial.year()));journalField.setText(initial.journal());tagsField.setText(String.join(", ",initial.tags()));abstractField.setText(initial.abstractText());}
+        rememberInitial();setSize(740,520);setMinimumSize(new Dimension(620,420));setLocationRelativeTo(owner);
+    }
+    @Override String snapshot(){return titleField.getText()+"\u0000"+authorsField.getText()+"\u0000"+yearField.getText()+"\u0000"+journalField.getText()+"\u0000"+tagsField.getText()+"\u0000"+abstractField.getText();}
+    @Override void startSave(){if(saving)return;try{Integer year=Ui.optionalYear(yearField.getText());if(year==null)throw new ValidationException("Publication year is required.");PaperDraft d=new PaperDraft(titleField.getText(),Arrays.asList(authorsField.getText().split(",",-1)),year,journalField.getText(),abstractField.getText(),Arrays.asList(tagsField.getText().split(",",-1)));setSaving();save.accept(d);}catch(RuntimeException e){saveFailed(e.getMessage());}}
+}
+final class NoteEditorDialog extends DraftEditor {
+    final JTextArea text=new JTextArea(12,40);private final Consumer<String> save;
+    NoteEditorDialog(Window owner,String initial,Consumer<String> save){super(owner,initial==null?"Add Reading Note":"Edit Reading Note");this.save=save;text.setName("noteText");text.setLineWrap(true);text.setWrapStyleWord(true);text.setText(initial==null?"":initial);field(0,"Reading note *",new JScrollPane(text),true);rememberInitial();setSize(650,420);setLocationRelativeTo(owner);}
+    @Override String snapshot(){return text.getText();}
+    @Override void startSave(){if(saving)return;setSaving();try{save.accept(text.getText());}catch(RuntimeException e){saveFailed(e.getMessage());}}
 }
 
 final class Ui {
@@ -222,6 +279,7 @@ final class Ui {
     static void field(JPanel panel,GridBagConstraints g,int column,String label,JComponent control){g.gridwidth=1;g.gridx=column;g.gridy=0;g.weightx=column==0?2:1;JLabel l=new JLabel(label);l.setLabelFor(control);panel.add(l,g);g.gridy=1;panel.add(control,g);}
     static Integer optionalYear(String s){if(s.trim().isEmpty())return null;try{return Integer.valueOf(s.trim());}catch(NumberFormatException e){throw new ValidationException("Enter a valid publication year.");}}
     static String html(String s){return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\n","<br>");}
+    static void setEnabledRecursively(Container parent,boolean enabled){for(Component c:parent.getComponents()){c.setEnabled(enabled);if(c instanceof Container nested)setEnabledRecursively(nested,enabled);}}
 }
 
 // Business rules are shared by forms and import; the GUI never duplicates them.

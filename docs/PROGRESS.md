@@ -16,6 +16,11 @@ Task 3: complete — 1ef6f0d; missing DAO RED, then all 9 tests GREEN. Atomic pa
 Task 4: complete — ce6b58f; SQL filtering, literal wildcards, exact tags, 23-row pagination/clamping, statistics GREEN (13 cumulative tests).
 Task 5: complete — 1e5fd81; required fields, year limits, length, tags, invalid edits GREEN (21 cumulative tests).
 Task 6: complete — 1cf8b1b; reading, favourites, notes ownership/deletion and disk reopen GREEN (27 cumulative tests).
-Tasks 7-12: pending.
+Task 7: complete — acf618c; actual TSV, repeated import, duplicate preservation, corrupt IDs/Base64, full rollback GREEN (33 cumulative tests).
+Task 8: complete — 71952a2; asynchronous view/controller and six request-order/identity/failure/page tests GREEN (39 cumulative tests).
+Task 9: implementation and headful checks in progress. Four real desktop editor tests and one GUI workflow test passed. Screenshot capture switched from desktop Robot capture to actual Swing component printing because another application covered the window; no unrelated desktop content is used in project evidence.
+Tasks 10-12: pending.
+
+User confirmed no GitHub repository yet and no Project 2 contribution split yet. Preserve these as pending human inputs, not completed compliance items.
 
 Observed compilation issue: wildcard java.security/java.sql imports made Timestamp ambiguous. Narrowed security imports; build and DAO tests then passed. This is actual AI-generated compile-defect evidence, not a fabricated historical defect.
