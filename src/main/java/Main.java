@@ -98,11 +98,23 @@ class PaperService {
     Optional<Paper> find(int id){id(id);return store(()->dao.findById(id));}
     PaperPage search(PaperFilter f,int page,int size){validate(f);return store(()->dao.search(f,page,size));}
     LibraryStatistics statistics(){return store(dao::statistics);}
+    Paper setStatus(int id,ReadingStatus status){id(id);if(status==null)throw new ValidationException("Choose a reading status.");return store(()->dao.setStatus(id,status));}
+    Paper setFavourite(int id,boolean favourite){id(id);return store(()->dao.setFavourite(id,favourite));}
+    List<ReadingNote> notes(int id){id(id);return store(()->dao.notes(id));}
+    ReadingNote addNote(int id,String value){id(id);String clean=text(value,"Note",10000);return store(()->dao.addNote(id,clean));}
+    ReadingNote editNote(int id,int noteId,String value){id(id);String clean=text(value,"Note",10000);return store(()->dao.updateNote(id,noteId,clean));}
+    boolean deleteNote(int id,int noteId){id(id);return store(()->dao.deleteNote(id,noteId));}
 }
 @FunctionalInterface interface SqlWorkNoConnection<T>{T run()throws SQLException;}
 
 // DAO boundary: only this layer knows JDBC and the relational layout.
 interface PaperDao {
+    Paper setStatus(int id,ReadingStatus status) throws SQLException;
+    Paper setFavourite(int id,boolean favourite) throws SQLException;
+    List<ReadingNote> notes(int paperId) throws SQLException;
+    ReadingNote addNote(int paperId,String text) throws SQLException;
+    ReadingNote updateNote(int paperId,int noteId,String text) throws SQLException;
+    boolean deleteNote(int paperId,int noteId) throws SQLException;
     PaperPage search(PaperFilter filter,int page,int pageSize) throws SQLException;
     LibraryStatistics statistics() throws SQLException;
     Paper insert(PaperDraft draft) throws SQLException;
@@ -114,6 +126,23 @@ interface PaperDao {
 final class DerbyPaperDao implements PaperDao {
     private final Database database;
     DerbyPaperDao(Database database) { this.database=Objects.requireNonNull(database); }
+    @Override public Paper setStatus(int id,ReadingStatus status)throws SQLException {return transaction(c->{require(c,id);update(c,"UPDATE PAPERS SET READING_STATUS=?,UPDATED_AT=? WHERE ID=?",status.name(),Timestamp.from(Instant.now()),id);return require(c,id);});}
+    @Override public Paper setFavourite(int id,boolean favourite)throws SQLException {return transaction(c->{require(c,id);update(c,"UPDATE PAPERS SET FAVOURITE=?,UPDATED_AT=? WHERE ID=?",favourite?1:0,Timestamp.from(Instant.now()),id);return require(c,id);});}
+    private ReadingNote mapNote(ResultSet r)throws SQLException {return new ReadingNote(r.getInt("ID"),r.getInt("PAPER_ID"),r.getString("NOTE_TEXT"),r.getTimestamp("CREATED_AT").toInstant(),r.getTimestamp("UPDATED_AT").toInstant());}
+    private List<ReadingNote> notes(Connection c,int paperId)throws SQLException {
+        List<ReadingNote> notes=new ArrayList<>();try(PreparedStatement p=c.prepareStatement("SELECT * FROM READING_NOTES WHERE PAPER_ID=? ORDER BY CREATED_AT, ID")){p.setInt(1,paperId);try(ResultSet r=p.executeQuery()){while(r.next())notes.add(mapNote(r));}}return List.copyOf(notes);
+    }
+    @Override public List<ReadingNote> notes(int paperId)throws SQLException {return transaction(c->notes(c,paperId));}
+    @Override public ReadingNote addNote(int paperId,String text)throws SQLException {
+        return transaction(c->{require(c,paperId);Instant now=Instant.now();int id;
+            try(PreparedStatement p=c.prepareStatement("INSERT INTO READING_NOTES (PAPER_ID,NOTE_TEXT,CREATED_AT,UPDATED_AT) VALUES (?,?,?,?)",Statement.RETURN_GENERATED_KEYS)){bind(p,paperId,text,Timestamp.from(now),Timestamp.from(now));p.executeUpdate();try(ResultSet r=p.getGeneratedKeys()){r.next();id=r.getInt(1);}}
+            return new ReadingNote(id,paperId,text,now,now);
+        });
+    }
+    @Override public ReadingNote updateNote(int paperId,int noteId,String text)throws SQLException {
+        return transaction(c->{if(update(c,"UPDATE READING_NOTES SET NOTE_TEXT=?,UPDATED_AT=? WHERE ID=? AND PAPER_ID=?",text,Timestamp.from(Instant.now()),noteId,paperId)!=1)throw new NotFoundException("Note no longer exists for this paper.");return notes(c,paperId).stream().filter(n->n.id()==noteId).findFirst().orElseThrow();});
+    }
+    @Override public boolean deleteNote(int paperId,int noteId)throws SQLException {return transaction(c->update(c,"DELETE FROM READING_NOTES WHERE ID=? AND PAPER_ID=?",noteId,paperId)>0);}
     private record Query(String where,List<Object> values) {}
     private Query query(PaperFilter f) {
         List<String> predicates=new ArrayList<>(); List<Object> values=new ArrayList<>();
