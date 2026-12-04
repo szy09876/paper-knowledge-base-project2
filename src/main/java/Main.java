@@ -63,6 +63,44 @@ class StorageException extends RuntimeException {
     StorageException(String message, Throwable cause) { super(message,cause); }
 }
 
+// Business rules are shared by forms and import; the GUI never duplicates them.
+class PaperService {
+    private final PaperDao dao;
+    private final Clock clock;
+    PaperService(PaperDao dao,Clock clock) {this.dao=Objects.requireNonNull(dao);this.clock=Objects.requireNonNull(clock);}
+    private String text(String value,String field,int max) {
+        if(value==null||value.trim().isEmpty())throw new ValidationException(field+" is required.");
+        String result=value.trim();if(result.length()>max)throw new ValidationException(field+" must contain at most "+max+" characters.");return result;
+    }
+    private List<String> labels(List<String> labels,String field,boolean unique) {
+        if(labels==null||labels.isEmpty()||labels.size()>50)throw new ValidationException(field+" must contain 1-50 entries.");
+        List<String> result=new ArrayList<>();Set<String> seen=new HashSet<>();
+        for(String label:labels){String clean=text(label,field+" entry",200);if(!unique||seen.add(DerbyPaperDao.normalize(clean)))result.add(clean);}return result;
+    }
+    private void year(int year){if(year<1900||year>Year.now(clock).getValue())throw new ValidationException("Year must be between 1900 and "+Year.now(clock).getValue()+".");}
+    PaperDraft validate(PaperDraft d) {
+        if(d==null)throw new ValidationException("Paper information is required.");year(d.year());
+        return new PaperDraft(text(d.title(),"Title",500),labels(d.authors(),"Authors",false),d.year(),text(d.journal(),"Journal",500),text(d.abstractText(),"Abstract",20000),labels(d.tags(),"Tags",true));
+    }
+    PaperFilter validate(PaperFilter f) {
+        if(f==null)throw new ValidationException("Search filter is required.");
+        if(f.fromYear()!=null)year(f.fromYear());if(f.toYear()!=null)year(f.toYear());
+        if(f.fromYear()!=null&&f.toYear()!=null&&f.fromYear()>f.toYear())throw new ValidationException("Start year must not exceed end year.");
+        return f;
+    }
+    private <T> T store(SqlWorkNoConnection<T> action) {
+        try{return action.run();}catch(SQLException e){throw new StorageException("Unable to access the library. Your operation was not reported as saved. "+e.getMessage(),e);}
+    }
+    private void id(int id){if(id<1)throw new ValidationException("Select a valid paper.");}
+    Paper add(PaperDraft d){PaperDraft valid=validate(d);return store(()->dao.insert(valid));}
+    Paper edit(int id,PaperDraft d){id(id);PaperDraft valid=validate(d);return store(()->dao.updateMetadata(id,valid));}
+    boolean delete(int id){id(id);return store(()->dao.delete(id));}
+    Optional<Paper> find(int id){id(id);return store(()->dao.findById(id));}
+    PaperPage search(PaperFilter f,int page,int size){validate(f);return store(()->dao.search(f,page,size));}
+    LibraryStatistics statistics(){return store(dao::statistics);}
+}
+@FunctionalInterface interface SqlWorkNoConnection<T>{T run()throws SQLException;}
+
 // DAO boundary: only this layer knows JDBC and the relational layout.
 interface PaperDao {
     PaperPage search(PaperFilter filter,int page,int pageSize) throws SQLException;
