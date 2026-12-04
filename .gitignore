@@ -1,0 +1,8 @@
+/target/
+/data/
+/derby.log
+/logs/
+/work/
+/.superpowers/
+/.idea/
+*.iml
