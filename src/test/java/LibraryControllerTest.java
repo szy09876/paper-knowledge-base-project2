@@ -7,6 +7,41 @@ import org.junit.*;
 import org.junit.rules.TemporaryFolder;
 
 public class LibraryControllerTest {
+  @Test
+  public void selectionFailureClearsPreviousActionTarget() {
+    Paper first = service.add(TestData.draft("First", 2024));
+    controller.select(first.id());
+    background.all();
+    assertNotNull(view.detail);
+    PaperService broken =
+        new PaperService(new DerbyPaperDao(db), Clock.systemUTC()) {
+          @Override
+          Optional<Paper> find(int id) {
+            throw new StorageException("Read failed", null);
+          }
+        };
+    controller = new LibraryController(broken, view, background, Runnable::run);
+    controller.select(first.id() + 1);
+    assertNull("Old paper must cease to be actionable immediately", view.detail);
+    background.all();
+    assertNull(view.detail);
+    assertEquals("Read failed", view.error);
+  }
+
+  @Test
+  public void closeWaitsForReadsAndThenRejectsNewRequests() {
+    controller.refresh();
+    assertFalse(controller.beginClose());
+    background.all();
+    assertTrue(controller.beginClose());
+    controller.refresh();
+    assertEquals(0, background.tasks.size());
+    controller.cancelClose();
+    controller.refresh();
+    assertEquals(1, background.tasks.size());
+    background.all();
+  }
+
   @Rule public TemporaryFolder temp = new TemporaryFolder();
   Database db;
   PaperService service;

@@ -15,6 +15,40 @@ import org.junit.rules.TemporaryFolder;
 
 @Category(Headful.class)
 public class GuiWorkflowTest {
+  @Test
+  public void refreshAndChangedTableSelectionKeepSameActionTarget() throws Exception {
+    int a = service.add(TestData.draft("Paper A", 2024)).id(),
+        b = service.add(TestData.draft("Paper B", 2024)).id();
+    LibraryControllerTest.QueueExecutor controlled = new LibraryControllerTest.QueueExecutor();
+    LibraryController[] c = {null};
+    edt(
+        () -> {
+          frame.dispose();
+          frame = new LibraryFrame();
+          c[0] = new LibraryController(service, frame, controlled, Runnable::run);
+          frame.attach(c[0], frame::dispose);
+          frame.setVisible(true);
+          c[0].refresh();
+          controlled.all();
+          frame.table.setRowSelectionInterval(1, 1);
+          controlled.all();
+          assertEquals(a, frame.current.paper().id());
+          c[0].refresh();
+          frame.table.setRowSelectionInterval(0, 0);
+          controlled.run(0);
+          controlled.all();
+          int highlighted =
+              frame
+                  .model
+                  .paperAt(frame.table.convertRowIndexToModel(frame.table.getSelectedRow()))
+                  .id();
+          assertEquals(b, highlighted);
+          assertEquals(highlighted, frame.current.paper().id());
+          assertTrue(frame.editButton.isEnabled());
+          return null;
+        });
+  }
+
   @Rule public TemporaryFolder temp = new TemporaryFolder();
   Database db;
   PaperService service;

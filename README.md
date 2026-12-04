@@ -29,7 +29,7 @@ Add a paper, select it in the table, and use the detail actions to edit metadata
 
 Search combines keyword, author, tag, year range, reading status, and favourite filters with AND. Keyword searches title and abstract; keyword and author use case-insensitive literal substring matching. `%` and `_` are literal characters. Tags match exactly, ignoring case. Year boundaries are inclusive. Clear Filters returns to the whole library. Pages contain twenty papers ordered by descending ID; column sorting applies within the current page.
 
-Required metadata: title, authors, year, journal, abstract, and tags. Authors and tags use comma-separated entries. Years range from 1900 to the current year. Limits: title/journal 500 characters; each author/tag 200 characters; at most 50 authors/tags; abstract 20,000 characters; note 10,000 characters. Invalid input keeps the editor draft available for correction. Cancel/Escape asks before discarding changes.
+Required metadata: title, authors, year, journal, abstract, and tags. Authors and tags use CSV entries: separate labels with commas and quote a label that contains a comma, such as `"Ng, Alice", Bob Smith`. Within a quoted label, double quotes are escaped as `""`. Editing existing data automatically preserves these delimiters and embedded line breaks. Years range from 1900 to the current year. Limits: title/journal 500 characters; each author/tag 200 characters; at most 50 authors/tags; abstract 20,000 characters; note 10,000 characters. Invalid input keeps the editor draft available for correction. Cancel/Escape asks before discarding changes.
 
 ## Importing Project 1
 

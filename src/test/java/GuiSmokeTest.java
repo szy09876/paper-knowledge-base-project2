@@ -9,6 +9,29 @@ import org.junit.experimental.categories.Category;
 
 @Category(Headful.class)
 public class GuiSmokeTest {
+  @Test
+  public void editingTitlePreservesCommaQuoteAndNewlineLabels() throws Exception {
+    java.util.List<PaperDraft> saved = new java.util.ArrayList<>();
+    PaperDraft original =
+        new PaperDraft(
+            "Original",
+            java.util.List.of("Ng, Alice", "A \"Quoted\" Name", "Line\nBreak"),
+            2024,
+            "Journal",
+            "Abstract",
+            java.util.List.of("a,b", "quote\"tag"));
+    SwingUtilities.invokeAndWait(
+        () -> {
+          dialog = new PaperEditorDialog(null, original, saved::add);
+          dialog.setModal(false);
+          dialog.setVisible(true);
+          dialog.titleField.setText("Changed");
+          dialog.startSave();
+        });
+    assertEquals(original.authors(), saved.get(0).authors());
+    assertEquals(original.tags(), saved.get(0).tags());
+  }
+
   PaperEditorDialog dialog;
 
   @After

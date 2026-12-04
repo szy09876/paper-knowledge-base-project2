@@ -9,6 +9,15 @@ import org.junit.*;
 import org.junit.rules.TemporaryFolder;
 
 public class LegacyImportTest {
+  @Test
+  public void rejectsBase64ThatContainsMalformedUtf8() throws Exception {
+    Path p = file("Legacy");
+    String original = Files.readString(p);
+    Files.writeString(p, original.replace(b("Legacy"), "/w=="));
+    assertThrows(ValidationException.class, () -> service.previewImport(p));
+    assertEquals(0, service.statistics().total());
+  }
+
   @Rule public TemporaryFolder temp = new TemporaryFolder();
   Database db;
   DerbyPaperDao dao;

@@ -1,6 +1,8 @@
 import java.awt.*;
 import java.awt.event.*;
 import java.io.*;
+import java.nio.ByteBuffer;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.MessageDigest;
@@ -49,8 +51,10 @@ public final class Main {
             frame.attach(
                 controller,
                 () -> {
-                  if (controller.hasPendingWrite()) {
-                    frame.showError("A save is in progress. Wait for it to finish before closing.");
+                  if (!controller.beginClose()) {
+                    frame.showError(
+                        "A library operation is in progress. Wait for it to finish before"
+                            + " closing.");
                     return;
                   }
                   frame.setEnabled(false);
@@ -58,15 +62,15 @@ public final class Main {
                       () -> {
                         try {
                           database.close();
+                          worker.shutdown();
                           SwingUtilities.invokeLater(frame::dispose);
                         } catch (SQLException e) {
                           SwingUtilities.invokeLater(
                               () -> {
                                 frame.setEnabled(true);
+                                controller.cancelClose();
                                 frame.showError("Unable to close the database: " + e.getMessage());
                               });
-                        } finally {
-                          worker.shutdown();
                         }
                       });
                 });
@@ -168,7 +172,7 @@ record ImportResult(int imported, int skipped, boolean alreadyImported) {}
 final class LegacyPaperReader {
   LegacyImportPreview read(Path file) throws IOException {
     byte[] bytes = Files.readAllBytes(file);
-    List<String> lines = new String(bytes, StandardCharsets.UTF_8).lines().toList();
+    List<String> lines = strictUtf8(bytes).lines().toList();
     try {
       if (lines.isEmpty()) throw new IllegalArgumentException();
       String[] header = lines.get(0).split("\t", -1);
@@ -205,12 +209,23 @@ final class LegacyPaperReader {
     }
   }
 
-  private String decode(String s) {
-    return new String(Base64.getDecoder().decode(s), StandardCharsets.UTF_8);
+  private String decode(String s) throws IOException {
+    return strictUtf8(Base64.getDecoder().decode(s));
   }
 
-  private List<String> decodeList(String s) {
-    return s.isEmpty() ? List.of() : Arrays.stream(s.split(",", -1)).map(this::decode).toList();
+  private List<String> decodeList(String s) throws IOException {
+    List<String> labels = new ArrayList<>();
+    if (!s.isEmpty()) for (String item : s.split(",", -1)) labels.add(decode(item));
+    return labels;
+  }
+
+  private String strictUtf8(byte[] bytes) throws IOException {
+    return StandardCharsets.UTF_8
+        .newDecoder()
+        .onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT)
+        .decode(ByteBuffer.wrap(bytes))
+        .toString();
   }
 }
 
@@ -263,6 +278,7 @@ final class LibraryController {
   private int page = 1, pending = 0, writes = 0;
   private long searchVersion = 0, selectionVersion = 0;
   private Integer selected;
+  private boolean closing;
 
   LibraryController(PaperService service, LibraryView view, Executor background, Executor ui) {
     this.service = service;
@@ -273,6 +289,7 @@ final class LibraryController {
 
   private <T> void submit(
       Supplier<T> action, Consumer<T> success, Consumer<String> failure, boolean write) {
+    if (closing) return;
     pending++;
     if (write) writes++;
     view.showBusy(true);
@@ -338,6 +355,7 @@ final class LibraryController {
   void select(Integer id) {
     selected = id;
     long version = ++selectionVersion;
+    view.clearDetail();
     if (id == null) {
       view.clearDetail();
       return;
@@ -363,6 +381,16 @@ final class LibraryController {
 
   boolean hasPendingWrite() {
     return writes > 0;
+  }
+
+  boolean beginClose() {
+    if (pending > 0) return false;
+    closing = true;
+    return true;
+  }
+
+  void cancelClose() {
+    closing = false;
   }
 
   private <T> void mutate(
@@ -860,7 +888,9 @@ final class LibraryFrame extends JFrame implements LibraryView {
 
   @Override
   public void showLibrary(LibrarySnapshot s) {
-    Integer keep = current == null ? null : current.paper().id();
+    int selectedRow = table.getSelectedRow();
+    Integer keep =
+        selectedRow < 0 ? null : model.paperAt(table.convertRowIndexToModel(selectedRow)).id();
     adjusting = true;
     try {
       model.setPapers(s.page().papers());
@@ -896,7 +926,7 @@ final class LibraryFrame extends JFrame implements LibraryView {
       detailText.setText(
           t.total() == 0
               ? "Your library is empty.\n\n"
-                    + "Add a paper or import your Project 1 file to get started."
+                  + "Add a paper or import your Project 1 file to get started."
               : "No papers match these filters.\n\nTry a different search or clear the filters.");
     }
     updateActions();
@@ -1088,10 +1118,9 @@ abstract class DraftEditor extends JDialog {
 
 final class PaperEditorDialog extends DraftEditor {
   final JTextField titleField = new JTextField(35),
-      authorsField = new JTextField(35),
       yearField = new JTextField(8),
-      journalField = new JTextField(35),
-      tagsField = new JTextField(35);
+      journalField = new JTextField(35);
+  final JTextArea authorsField = new JTextArea(2, 35), tagsField = new JTextArea(2, 35);
   final JTextArea abstractField = new JTextArea(8, 35);
   private final Consumer<PaperDraft> save;
 
@@ -1102,10 +1131,15 @@ final class PaperEditorDialog extends DraftEditor {
     abstractField.setLineWrap(true);
     abstractField.setWrapStyleWord(true);
     field(0, "Title *", titleField, false);
-    field(1, "Authors * (comma-separated)", authorsField, false);
+    field(1, "Authors * (CSV)", new JScrollPane(authorsField), false);
+    authorsField.setToolTipText(
+        "Separate authors with commas. Quote a name containing a comma, for example: \"Ng, Alice\","
+            + " Bob Smith");
     field(2, "Publication year *", yearField, false);
     field(3, "Journal *", journalField, false);
-    field(4, "Tags * (comma-separated)", tagsField, false);
+    field(4, "Tags * (CSV)", new JScrollPane(tagsField), false);
+    tagsField.setToolTipText(
+        "Separate tags with commas. Use double quotes around a tag containing a comma.");
     field(5, "Abstract *", new JScrollPane(abstractField), true);
     titleField.setName("paperTitle");
     authorsField.setName("paperAuthors");
@@ -1115,10 +1149,10 @@ final class PaperEditorDialog extends DraftEditor {
     abstractField.setName("paperAbstract");
     if (initial != null) {
       titleField.setText(initial.title());
-      authorsField.setText(String.join(", ", initial.authors()));
+      authorsField.setText(LabelCsv.format(initial.authors()));
       yearField.setText(Integer.toString(initial.year()));
       journalField.setText(initial.journal());
-      tagsField.setText(String.join(", ", initial.tags()));
+      tagsField.setText(LabelCsv.format(initial.tags()));
       abstractField.setText(initial.abstractText());
     }
     rememberInitial();
@@ -1151,15 +1185,66 @@ final class PaperEditorDialog extends DraftEditor {
       PaperDraft d =
           new PaperDraft(
               titleField.getText(),
-              Arrays.asList(authorsField.getText().split(",", -1)),
+              LabelCsv.parse(authorsField.getText()),
               year,
               journalField.getText(),
               abstractField.getText(),
-              Arrays.asList(tagsField.getText().split(",", -1)));
+              LabelCsv.parse(tagsField.getText()));
       setSaving();
       save.accept(d);
     } catch (RuntimeException e) {
       saveFailed(e.getMessage());
+    }
+  }
+}
+
+final class LabelCsv {
+  private LabelCsv() {}
+
+  static String format(List<String> labels) {
+    return labels.stream()
+        .map(s -> "\"" + s.replace("\"", "\"\"") + "\"")
+        .collect(java.util.stream.Collectors.joining(", "));
+  }
+
+  static List<String> parse(String input) {
+    List<String> result = new ArrayList<>();
+    int index = 0;
+    while (true) {
+      while (index < input.length() && Character.isWhitespace(input.charAt(index))) index++;
+      StringBuilder value = new StringBuilder();
+      if (index < input.length() && input.charAt(index) == '\"') {
+        index++;
+        boolean closed = false;
+        while (index < input.length()) {
+          char ch = input.charAt(index++);
+          if (ch == '\"') {
+            if (index < input.length() && input.charAt(index) == '\"') {
+              value.append('\"');
+              index++;
+            } else {
+              closed = true;
+              break;
+            }
+          } else value.append(ch);
+        }
+        if (!closed)
+          throw new ValidationException("Close the quoted author or tag with a double quote.");
+        while (index < input.length() && Character.isWhitespace(input.charAt(index))) index++;
+        if (index < input.length() && input.charAt(index) != ',')
+          throw new ValidationException("Separate author or tag entries with commas.");
+      } else {
+        while (index < input.length() && input.charAt(index) != ',') {
+          char ch = input.charAt(index++);
+          if (ch == '\"')
+            throw new ValidationException(
+                "Quote the entire author or tag if it contains a double quote.");
+          value.append(ch);
+        }
+      }
+      result.add(value.toString().trim());
+      if (index == input.length()) return List.copyOf(result);
+      index++;
     }
   }
 }

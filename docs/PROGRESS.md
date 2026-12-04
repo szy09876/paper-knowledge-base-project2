@@ -19,9 +19,18 @@ Task 6: complete — 1cf8b1b; reading, favourites, notes ownership/deletion and 
 Task 7: complete — acf618c; actual TSV, repeated import, duplicate preservation, corrupt IDs/Base64, full rollback GREEN (33 cumulative tests).
 Task 8: complete — 71952a2; asynchronous view/controller and six request-order/identity/failure/page tests GREEN (39 cumulative tests).
 Task 9: complete — 91e3f3b; desktop editor and full GUI workflow tests GREEN. Follow-up real UI fixes cd23017 (full note preview) and 6a0b3f2 (wrapped errors) include regression checks. Screenshot capture uses actual Swing component printing because another application covered the window; no unrelated desktop content is used in project evidence.
-Task 10: in progress — added second-JVM lock, independent database lifecycle, unsupported/unversioned schema tests; DatabaseTest GREEN (5 tests). Applying mechanical Java formatting before final packaging.
-Tasks 11-12: pending.
+Task 10: complete — 3bddfac; automatic schema, unsupported/unversioned DB, independent lifecycle, second-JVM lock passed. Shaded JAR database persistence and visible startup/clean close passed in an isolated working directory.
+Task 11: in progress — actual template technical slots filled and all four Word-rendered pages inspected. README, architecture, UI review and demo script written. Student-authored sections, GitHub URL, actual contributions and spoken video remain human inputs.
+Task 12: in progress — allowlist packager written; archive roundtrip verification follows final fixes.
 
 User confirmed no GitHub repository yet and no Project 2 contribution split yet. Preserve these as pending human inputs, not completed compliance items.
 
 Observed compilation issue: wildcard java.security/java.sql imports made Timestamp ambiguous. Narrowed security imports; build and DAO tests then passed. This is actual AI-generated compile-defect evidence, not a fabricated historical defect.
+
+Final review: independent read-only reviewer examined b52d2f0..3bddfac. Critical selection/action mismatch, pending-read shutdown race, lossy comma-label editor, and malformed UTF-8 import findings accepted. All four received regression tests; the initial run had four actual assertion failures (plus the missing shutdown-gate API), followed by 53/53 GREEN after fixes. Detail failure now clears old action target; table restoration follows highlighted paper ID; closing waits for reads/writes and only shuts down executor after database closure; CSV labels round-trip; import rejects malformed UTF-8.
+
+Final: minor (deferred): note deletion dialog says selected note without an ID/excerpt. Selection remains visible and deletion requires confirmation. This is a small confirmation-copy improvement, not a data-integrity failure.
+
+Final: Ruling: review declined to judge students' contributions/reflections, GitHub publication and final spoken demonstration. Retain these as explicit human delivery requirements in SUBMISSION_STATUS.md; do not fabricate them. Cost if wrong: the package is incomplete for final submission until the students supply these items.
+
+Ruling: use native Microsoft Word read-only PDF export for report rendering because packaged LibreOffice is absent. Actual exported page PNGs inspected; unrelated OOXML parts preserved byte-for-byte. Cost if wrong: rendering on other Word processors may vary; the original template is retained unchanged.
