@@ -20,10 +20,29 @@ import javax.swing.table.*;
 /** Project 2 application. Types remain separate while sharing this source file. */
 public final class Main {
     private Main() {}
-    public static void main(String[] args) throws Exception {
-        try (Database db = new Database(Path.of("data", "paperkb-db"))) {
-            db.initialize();
-            System.out.println("Embedded database initialized.");
+    public static void main(String[] args) {
+        Locale.setDefault(Locale.ENGLISH);
+        try {
+            Path logs=Path.of("logs");Files.createDirectories(logs);
+            Logger logger=Logger.getLogger("paperkb");logger.setUseParentHandlers(false);
+            FileHandler handler=new FileHandler(logs.resolve("application.log").toString(),1000000,3,true);handler.setFormatter(new SimpleFormatter());logger.addHandler(handler);
+            UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
+            for(String key:List.of("Label.font","Button.font","TextField.font","TextArea.font","Table.font","ComboBox.font","CheckBox.font","List.font","TabbedPane.font"))UIManager.put(key,new Font("Segoe UI",Font.PLAIN,13));
+            UIManager.put("control",new Color(246,247,250));
+            Database database=new Database(Path.of("data","paperkb-db"));database.initialize();
+            ExecutorService worker=Executors.newSingleThreadExecutor(r->new Thread(r,"library-worker"));
+            SwingUtilities.invokeLater(()->{
+                LibraryFrame frame=new LibraryFrame();
+                LibraryController controller=new LibraryController(new PaperService(new DerbyPaperDao(database),Clock.systemUTC()),frame,worker,SwingUtilities::invokeLater);
+                frame.attach(controller,()->{
+                    if(controller.hasPendingWrite()){frame.showError("A save is in progress. Wait for it to finish before closing.");return;}
+                    frame.setEnabled(false);worker.execute(()->{try{database.close();SwingUtilities.invokeLater(frame::dispose);}catch(SQLException e){SwingUtilities.invokeLater(()->{frame.setEnabled(true);frame.showError("Unable to close the database: "+e.getMessage());});}finally{worker.shutdown();}});
+                });
+                frame.setVisible(true);controller.refresh();
+            });
+        } catch(Exception e) {
+            Logger.getLogger("paperkb").log(Level.SEVERE,"Startup failed",e);
+            SwingUtilities.invokeLater(()->JOptionPane.showMessageDialog(null,"Unable to open the paper library at "+Path.of("data","paperkb-db").toAbsolutePath()+".\nClose any other instance using this library, and check folder permissions.\n"+e.getMessage(),"Library startup failed",JOptionPane.ERROR_MESSAGE));
         }
     }
 }
@@ -87,6 +106,122 @@ class ValidationException extends IllegalArgumentException {
 }
 class StorageException extends RuntimeException {
     StorageException(String message, Throwable cause) { super(message,cause); }
+}
+
+// Controller requests are asynchronous; obsolete results cannot replace current state.
+record LibrarySnapshot(PaperPage page,LibraryStatistics statistics) {}
+record PaperDetail(Paper paper,List<ReadingNote> notes) {PaperDetail {notes=List.copyOf(notes);}}
+interface LibraryView {
+    void showLibrary(LibrarySnapshot snapshot);
+    void showDetail(PaperDetail detail);
+    void clearDetail();
+    void showError(String message);
+    void showBusy(boolean busy);
+    void showMessage(String message);
+}
+final class LibraryController {
+    private final PaperService service;private final LibraryView view;private final Executor background,ui;
+    private PaperFilter filter=PaperFilter.all();private int page=1,pending=0,writes=0;private long searchVersion=0,selectionVersion=0;private Integer selected;
+    LibraryController(PaperService service,LibraryView view,Executor background,Executor ui){this.service=service;this.view=view;this.background=background;this.ui=ui;}
+    private <T> void submit(Supplier<T> action,Consumer<T> success,Consumer<String> failure,boolean write) {
+        pending++;if(write)writes++;view.showBusy(true);
+        background.execute(()->{T result=null;RuntimeException error=null;try{result=action.get();}catch(RuntimeException e){error=e;Logger.getLogger("paperkb").log(Level.WARNING,"Library operation failed",e);}T value=result;RuntimeException problem=error;
+            ui.execute(()->{pending--;if(write)writes--;view.showBusy(pending>0);if(problem==null)success.accept(value);else failure.accept(problem.getMessage()==null?"The operation could not be completed.":problem.getMessage());});});
+    }
+    void search(PaperFilter f,int requestedPage) {
+        try{service.validate(f);if(requestedPage<1)throw new ValidationException("Page must be positive.");}catch(ValidationException e){view.showError(e.getMessage());return;}
+        filter=f;page=requestedPage;long version=++searchVersion;selectionVersion++;
+        submit(()->new LibrarySnapshot(service.search(f,requestedPage,20),service.statistics()),snapshot->{
+            if(version!=searchVersion)return;page=snapshot.page().page();
+            if(selected!=null&&snapshot.page().papers().stream().noneMatch(p->p.id()==selected)){selected=null;selectionVersion++;view.clearDetail();}
+            view.showLibrary(snapshot);if(selected!=null)select(selected);
+        },message->{if(version==searchVersion)view.showError(message);},false);
+    }
+    void select(Integer id){selected=id;long version=++selectionVersion;if(id==null){view.clearDetail();return;}
+        submit(()->service.find(id).map(p->new PaperDetail(p,service.notes(id))).orElse(null),detail->{if(version!=selectionVersion||!Objects.equals(selected,id))return;if(detail==null){selected=null;view.clearDetail();}else view.showDetail(detail);},message->{if(version==selectionVersion)view.showError(message);},false);
+    }
+    void refresh(){search(filter,page);}
+    boolean hasPendingWrite(){return writes>0;}
+    private <T> void mutate(Supplier<T> work,Runnable success,Consumer<String> failure,String message){if(writes>0){failure.accept("Please wait for the current save to finish.");return;}submit(work,result->{success.run();view.showMessage(message);refresh();},failure,true);}
+    void add(PaperDraft d,Runnable success,Consumer<String> failure){mutate(()->service.add(d),success,failure,"Paper added.");}
+    void edit(int id,PaperDraft d,Runnable success,Consumer<String> failure){mutate(()->service.edit(id,d),success,failure,"Paper updated.");}
+    void delete(int id){mutate(()->{if(!service.delete(id))throw new NotFoundException("Paper no longer exists.");return true;},()->{},view::showError,"Paper deleted.");}
+    void setStatus(int id,ReadingStatus status){mutate(()->service.setStatus(id,status),()->{},view::showError,"Reading status saved.");}
+    void setFavourite(int id,boolean favourite){mutate(()->service.setFavourite(id,favourite),()->{},view::showError,"Favourite preference saved.");}
+    void addNote(int id,String text,Runnable success,Consumer<String> failure){mutate(()->service.addNote(id,text),success,failure,"Note added.");}
+    void editNote(int id,int noteId,String text,Runnable success,Consumer<String> failure){mutate(()->service.editNote(id,noteId,text),success,failure,"Note updated.");}
+    void deleteNote(int id,int noteId){mutate(()->service.deleteNote(id,noteId),()->{},view::showError,"Note deleted.");}
+    void previewImport(Path path,Consumer<LegacyImportPreview> success){submit(()->service.previewImport(path),success,view::showError,false);}
+    void importPapers(LegacyImportPreview preview){if(writes>0){view.showError("Please wait for the current save to finish.");return;}submit(()->service.importPapers(preview),r->{view.showMessage(r.alreadyImported()?"This file was already imported; no records changed.":"Import completed: "+r.imported()+" added, "+r.skipped()+" duplicates skipped.");refresh();},view::showError,true);}
+}
+
+final class PaperTableModel extends AbstractTableModel {
+    private List<Paper> papers=List.of();private final String[] columns={"ID","Title","Authors","Year","Journal","Status","Favourite"};
+    void setPapers(List<Paper> papers){this.papers=List.copyOf(papers);fireTableDataChanged();}
+    Paper paperAt(int row){return papers.get(row);}
+    @Override public int getRowCount(){return papers.size();}
+    @Override public int getColumnCount(){return columns.length;}
+    @Override public String getColumnName(int c){return columns[c];}
+    @Override public Class<?> getColumnClass(int c){return c==0||c==3?Integer.class:c==6?Boolean.class:String.class;}
+    @Override public Object getValueAt(int row,int col){Paper p=papers.get(row);PaperDraft d=p.metadata();return switch(col){case 0->p.id();case 1->d.title();case 2->String.join(", ",d.authors());case 3->d.year();case 4->d.journal();case 5->p.status().toString();case 6->p.favourite();default->"";};}
+}
+
+// Swing view: presentation and input collection only; no JDBC or business rules.
+final class LibraryFrame extends JFrame implements LibraryView {
+    final PaperTableModel model=new PaperTableModel();final JTable table=new JTable(model);
+    final JTextField keyword=new JTextField(20),author=new JTextField(13),tag=new JTextField(12),fromYear=new JTextField(5),toYear=new JTextField(5);
+    final JComboBox<String> statusFilter=new JComboBox<>(new String[]{"All statuses","Unread","Reading","Read"});
+    final JCheckBox favouriteFilter=new JCheckBox("Favourites only");
+    final JLabel summary=new JLabel("Loading library..."),pageLabel=new JLabel("Page 1"),message=new JLabel("Ready");
+    final JButton previous=new JButton("Previous"),next=new JButton("Next"),search=new JButton("Search"),clear=new JButton("Clear Filters"),refreshButton=new JButton("Refresh");
+    final JTextArea detailText=Ui.textArea(10,30);
+    final DefaultListModel<ReadingNote> notesModel=new DefaultListModel<>();final JList<ReadingNote> notes=new JList<>(notesModel);
+    final JPanel topActions=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0)),detailActions=new JPanel(new FlowLayout(FlowLayout.LEFT,6,0)),noteActions=new JPanel(new FlowLayout(FlowLayout.LEFT,6,0));
+    private LibraryController controller;private int page=1,maxPage=1;private boolean adjusting,busy;PaperDetail current;
+    LibraryFrame(){
+        super("Paper Knowledge Base | Project 2");setName("libraryFrame");setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);setMinimumSize(new Dimension(1000,650));setSize(1260,730);setLocationRelativeTo(null);
+        JPanel root=new JPanel(new BorderLayout(0,14));root.setBorder(new EmptyBorder(18,20,12,20));setContentPane(root);
+        JPanel north=new JPanel();north.setLayout(new BoxLayout(north,BoxLayout.Y_AXIS));
+        JPanel header=new JPanel(new BorderLayout());JLabel title=new JLabel("Paper Knowledge Base");title.setFont(new Font("Segoe UI",Font.BOLD,24));header.add(title,BorderLayout.WEST);topActions.add(refreshButton);header.add(topActions,BorderLayout.EAST);north.add(header);north.add(Box.createVerticalStrut(12));
+        JPanel filters=new JPanel(new GridBagLayout());GridBagConstraints g=new GridBagConstraints();g.insets=new Insets(3,0,3,10);g.fill=GridBagConstraints.HORIZONTAL;g.gridy=0;
+        Ui.field(filters,g,0,"Keyword",keyword);Ui.field(filters,g,1,"Author",author);Ui.field(filters,g,2,"Tag",tag);Ui.field(filters,g,3,"From year",fromYear);Ui.field(filters,g,4,"To year",toYear);Ui.field(filters,g,5,"Reading status",statusFilter);
+        JPanel filterActions=new JPanel(new FlowLayout(FlowLayout.LEFT,8,0));filterActions.add(favouriteFilter);filterActions.add(search);filterActions.add(clear);g.gridx=0;g.gridy=2;g.gridwidth=6;filters.add(filterActions,g);north.add(filters);north.add(Box.createVerticalStrut(10));summary.setFont(summary.getFont().deriveFont(Font.BOLD));north.add(summary);root.add(north,BorderLayout.NORTH);
+        table.setName("paperTable");table.setRowHeight(30);table.setAutoCreateRowSorter(true);table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);table.setFillsViewportHeight(true);table.getTableHeader().setReorderingAllowed(false);
+        int[] widths={45,260,140,60,140,75,65};for(int i=0;i<widths.length;i++)table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+        JPanel browser=new JPanel(new BorderLayout(0,8));browser.add(new JScrollPane(table),BorderLayout.CENTER);JPanel paging=new JPanel(new FlowLayout(FlowLayout.LEFT,8,0));paging.add(previous);paging.add(pageLabel);paging.add(next);browser.add(paging,BorderLayout.SOUTH);
+        JPanel details=new JPanel(new BorderLayout(0,8));details.setBorder(BorderFactory.createTitledBorder("Selected paper"));details.add(detailActions,BorderLayout.NORTH);
+        JPanel notesPanel=new JPanel(new BorderLayout(0,8));notesPanel.add(new JScrollPane(notes),BorderLayout.CENTER);notesPanel.add(noteActions,BorderLayout.SOUTH);notes.setName("notesList");notes.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        JTabbedPane tabs=new JTabbedPane();tabs.addTab("Details",new JScrollPane(detailText));tabs.addTab("Reading notes",notesPanel);details.add(tabs,BorderLayout.CENTER);
+        JSplitPane split=new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,browser,details);split.setResizeWeight(.64);split.setDividerLocation(755);browser.setMinimumSize(new Dimension(480,200));details.setMinimumSize(new Dimension(300,200));root.add(split,BorderLayout.CENTER);
+        root.add(message,BorderLayout.SOUTH);clearDetail();previous.setEnabled(false);next.setEnabled(false);
+        keyword.setName("keyword");author.setName("author");tag.setName("tag");fromYear.setName("fromYear");toYear.setName("toYear");search.setName("search");
+    }
+    void attach(LibraryController controller,Runnable close){this.controller=controller;refreshButton.addActionListener(e->controller.refresh());search.addActionListener(e->search());clear.addActionListener(e->{keyword.setText("");author.setText("");tag.setText("");fromYear.setText("");toYear.setText("");statusFilter.setSelectedIndex(0);favouriteFilter.setSelected(false);search();});
+        for(JTextField f:List.of(keyword,author,tag,fromYear,toYear))f.addActionListener(e->search());previous.addActionListener(e->searchPage(page-1));next.addActionListener(e->searchPage(page+1));
+        table.getSelectionModel().addListSelectionListener(e->{if(!e.getValueIsAdjusting()&&!adjusting){int row=table.getSelectedRow();controller.select(row<0?null:model.paperAt(table.convertRowIndexToModel(row)).id());}});
+        addWindowListener(new WindowAdapter(){@Override public void windowClosing(WindowEvent e){close.run();}});
+    }
+    private void search(){searchPage(1);}
+    private void searchPage(int requested){try{ReadingStatus status=statusFilter.getSelectedIndex()==0?null:ReadingStatus.values()[statusFilter.getSelectedIndex()-1];controller.search(new PaperFilter(keyword.getText(),author.getText(),Ui.optionalYear(fromYear.getText()),Ui.optionalYear(toYear.getText()),tag.getText(),status,favouriteFilter.isSelected()),requested);}catch(ValidationException e){showError(e.getMessage());}}
+    @Override public void showLibrary(LibrarySnapshot s){
+        Integer keep=current==null?null:current.paper().id();adjusting=true;try{model.setPapers(s.page().papers());if(keep!=null){for(int i=0;i<model.getRowCount();i++)if(model.paperAt(i).id()==keep){int v=table.convertRowIndexToView(i);table.setRowSelectionInterval(v,v);break;}}}finally{adjusting=false;}
+        page=s.page().page();maxPage=Math.max(1,(s.page().matchingCount()+19)/20);pageLabel.setText("Page "+page+" of "+maxPage+"  |  "+s.page().matchingCount()+" matching");LibraryStatistics t=s.statistics();summary.setText("Library: "+t.total()+" papers   |   Unread "+t.unread()+"   Reading "+t.reading()+"   Read "+t.read()+"   Favourites "+t.favourites());
+        if(s.page().papers().isEmpty()){clearDetail();detailText.setText(t.total()==0?"Your library is empty.\n\nAdd a paper or import your Project 1 file to get started.":"No papers match these filters.\n\nTry a different search or clear the filters.");}updateActions();
+    }
+    @Override public void showDetail(PaperDetail detail){current=detail;Paper p=detail.paper();PaperDraft d=p.metadata();detailText.setText(d.title()+"\n\n"+String.join(", ",d.authors())+"\n"+d.year()+" | "+d.journal()+"\n\nReading status: "+p.status()+"\nFavourite: "+(p.favourite()?"Yes":"No")+"\nTags: "+String.join(", ",d.tags())+"\n\nAbstract\n"+d.abstractText()+"\n\nPaper ID: "+p.id());detailText.setCaretPosition(0);notesModel.clear();detail.notes().forEach(notesModel::addElement);updateActions();}
+    @Override public void clearDetail(){current=null;detailText.setText("Select a paper to see its details and reading notes.");notesModel.clear();updateActions();}
+    @Override public void showError(String text){message.setForeground(new Color(160,35,35));message.setText(text);JOptionPane.showMessageDialog(this,text,"Library operation",JOptionPane.ERROR_MESSAGE);}
+    @Override public void showBusy(boolean busy){this.busy=busy;setCursor(Cursor.getPredefinedCursor(busy?Cursor.WAIT_CURSOR:Cursor.DEFAULT_CURSOR));refreshButton.setEnabled(!busy);updateActions();}
+    @Override public void showMessage(String text){message.setForeground(new Color(30,95,55));message.setText(text);}
+    void updateActions(){previous.setEnabled(!busy&&page>1);next.setEnabled(!busy&&page<maxPage);}
+}
+
+final class Ui {
+    private Ui(){}
+    static JTextArea textArea(int rows,int columns){JTextArea area=new JTextArea(rows,columns);area.setLineWrap(true);area.setWrapStyleWord(true);area.setEditable(false);area.setMargin(new Insets(12,12,12,12));area.setFont(new Font("Segoe UI",Font.PLAIN,13));return area;}
+    static void field(JPanel panel,GridBagConstraints g,int column,String label,JComponent control){g.gridwidth=1;g.gridx=column;g.gridy=0;g.weightx=column==0?2:1;JLabel l=new JLabel(label);l.setLabelFor(control);panel.add(l,g);g.gridy=1;panel.add(control,g);}
+    static Integer optionalYear(String s){if(s.trim().isEmpty())return null;try{return Integer.valueOf(s.trim());}catch(NumberFormatException e){throw new ValidationException("Enter a valid publication year.");}}
+    static String html(String s){return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\n","<br>");}
 }
 
 // Business rules are shared by forms and import; the GUI never duplicates them.
