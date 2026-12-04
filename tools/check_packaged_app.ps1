@@ -48,8 +48,17 @@ try {
     if ($window -eq [IntPtr]::Zero) { throw 'The packaged GUI did not appear.' }
     $title = [PackagedWindowCheck]::Title($window)
     if ($title -notlike 'Paper Knowledge Base*') { throw ('Unexpected startup window: ' + $title) }
-    [PackagedWindowCheck]::PostMessage($window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-    if (-not $process.WaitForExit(15000)) { throw 'The packaged app did not close cleanly.' }
+    $closeDeadline = [DateTime]::UtcNow.AddSeconds(20)
+    while (-not $process.HasExited -and [DateTime]::UtcNow -lt $closeDeadline) {
+        # A close request during initial refresh correctly displays the pending-operation
+        # message. Close that message and retry the frame after the query completes.
+        $visible = [PackagedWindowCheck]::Find([uint32]$process.Id)
+        if ($visible -ne [IntPtr]::Zero) {
+            [PackagedWindowCheck]::PostMessage($visible, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+        }
+        $process.WaitForExit(200) | Out-Null
+    }
+    if (-not $process.HasExited) { throw 'The packaged app did not close cleanly.' }
     if ($process.ExitCode -ne 0) { throw ('Packaged app exit code: ' + $process.ExitCode) }
     Write-Output ('JAR_STARTUP_AND_CLEAN_CLOSE_OK: ' + $title)
 } finally {

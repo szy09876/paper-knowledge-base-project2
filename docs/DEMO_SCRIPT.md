@@ -1,0 +1,15 @@
+# Project 2 Demonstration Script
+
+Record a new Project 2 GUI demonstration. Target 4 minutes 50 seconds so it fits both the five-minute PDF rule and the newer template's ten-minute limit. Both group members must speak. The following technical narration is a script, not a record that either student has already presented it. Rehearse it against the final software and replace any statement you cannot personally explain.
+
+| Time | Speaker | Action and English narration |
+| --- | --- | --- |
+| 0:00-0:35 | Student 1 | Show the running GUI. "This is our Paper Knowledge Base, extended from Project 1. It now uses Swing and an embedded Apache Derby database. Codex assisted with the implementation, tests, and technical documentation. We kept the paper-library topic and reviewed the proposed scope before development." |
+| 0:35-1:20 | Student 1 | Add a paper with two authors and two tags. Briefly try an invalid year and correct it. "The service validates required fields and the publication year. An invalid entry keeps the draft so it can be corrected. Saving creates the paper and its related author and tag records in one transaction." |
+| 1:20-2:05 | Student 1 | Search by author or keyword, select a result, edit its title, set Reading, and favourite it. "Search filters can be combined. The selected paper keeps its database ID when the table is filtered or sorted. Reading status and favourites are saved separately from the metadata." |
+| 2:05-2:45 | Student 2 | Add a note and show its complete read-only preview. Open Delete and cancel. "The notes tab separates reading from editing. Deletion requires confirmation and would also remove this paper's notes. Cancelling leaves the database unchanged." |
+| 2:45-3:20 | Student 2 | Close and reopen the app; verify the paper, reading state, favourite, and note. If time permits show a valid Project 1 import or replay result. "The database is created automatically. The import validates the complete old file and does not change the original file. Repeating the same import does not add duplicates." |
+| 3:20-4:00 | Student 2 | Show ARCHITECTURE.md and the types in Main.java. "The view contains Swing controls, the controller coordinates background work, the service owns business rules, and the DAO owns SQL. All application types are together in one source file, but their responsibilities remain separate." |
+| 4:00-4:50 | Both | Show `git show 6a0b3f2` and run `mvn -Pgui-tests -Dtest=GuiSmokeTest#longStorageErrorFitsEditorWidth test`. "A real defect found during AI implementation review was a long storage error extending beyond its editor. The regression check failed before the fix. The corrected label wraps the message, and this test now passes. We still need to understand and review the AI-produced changes ourselves." |
+
+The report's personal judgement sections must be written by the students. Do not read AI-written personal reflections as if they described unrecorded experiences. Record actual student contributions and the real GitHub URL before submission.
