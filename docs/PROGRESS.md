@@ -18,8 +18,9 @@ Task 5: complete — 1e5fd81; required fields, year limits, length, tags, invali
 Task 6: complete — 1cf8b1b; reading, favourites, notes ownership/deletion and disk reopen GREEN (27 cumulative tests).
 Task 7: complete — acf618c; actual TSV, repeated import, duplicate preservation, corrupt IDs/Base64, full rollback GREEN (33 cumulative tests).
 Task 8: complete — 71952a2; asynchronous view/controller and six request-order/identity/failure/page tests GREEN (39 cumulative tests).
-Task 9: implementation and headful checks in progress. Four real desktop editor tests and one GUI workflow test passed. Screenshot capture switched from desktop Robot capture to actual Swing component printing because another application covered the window; no unrelated desktop content is used in project evidence.
-Tasks 10-12: pending.
+Task 9: complete — 91e3f3b; desktop editor and full GUI workflow tests GREEN. Follow-up real UI fixes cd23017 (full note preview) and 6a0b3f2 (wrapped errors) include regression checks. Screenshot capture uses actual Swing component printing because another application covered the window; no unrelated desktop content is used in project evidence.
+Task 10: in progress — added second-JVM lock, independent database lifecycle, unsupported/unversioned schema tests; DatabaseTest GREEN (5 tests). Applying mechanical Java formatting before final packaging.
+Tasks 11-12: pending.
 
 User confirmed no GitHub repository yet and no Project 2 contribution split yet. Preserve these as pending human inputs, not completed compliance items.
 
