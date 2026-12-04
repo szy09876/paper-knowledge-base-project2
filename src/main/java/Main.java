@@ -247,7 +247,7 @@ abstract class DraftEditor extends JDialog {
     abstract void startSave();
     void requestClose(){if(saving){errorLabel.setText("Wait for the save to finish.");return;}if(!initialSnapshot.equals(snapshot())){boolean discard=discardDecision!=null?discardDecision.getAsBoolean():JOptionPane.showConfirmDialog(this,"Discard your unsaved changes?","Unsaved changes",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION;if(!discard)return;}dispose();}
     void setSaving(){saving=true;saveButton.setEnabled(false);cancelButton.setEnabled(false);Ui.setEnabledRecursively(form,false);errorLabel.setText("Saving...");}
-    void saveFailed(String error){saving=false;saveButton.setEnabled(true);cancelButton.setEnabled(true);Ui.setEnabledRecursively(form,true);errorLabel.setText("<html>"+Ui.html(error)+"</html>");}
+    void saveFailed(String error){saving=false;saveButton.setEnabled(true);cancelButton.setEnabled(true);Ui.setEnabledRecursively(form,true);errorLabel.setText("<html><body style='width: 440px'>"+Ui.html(error)+"</body></html>");}
     void saveCompleted(){saving=false;dispose();}
 }
 final class PaperEditorDialog extends DraftEditor {
