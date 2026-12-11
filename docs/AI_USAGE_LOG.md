@@ -34,4 +34,6 @@ The executing-plans workflow requested one fresh read-only review after implemen
 
 ## Human information provided
 
-When asked during development, the user replied that a GitHub repository was not yet available and Project 2 contribution roles had not yet been assigned. These items remain pending. No 50/50 split from Project 1 is reused.
+When asked during development, the user replied that a GitHub repository was not yet available and Project 2 contribution roles had not yet been assigned. These were pending at the development handoff. No 50/50 split from Project 1 is reused.
+
+On 2026-12-11 the user supplied https://github.com/szy09876/paper-knowledge-base-project2 . Codex associated the existing local repository, checked that the remote was empty, and uploaded the genuine feature/project2 history with user authorization. The report cover and delivery records were updated with this URL. Contribution roles, percentages, personal report sections, and the spoken demonstration still require student input.

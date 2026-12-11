@@ -76,7 +76,7 @@ def main():
         tables = body.findall(W + 'tbl')
         cover_values = ['Paper Knowledge Base Management System', '24',
                         'Shen Zhuyi 26366330', 'Yu Qihao 26375893',
-                        'Not yet available']
+                        'https://github.com/szy09876/paper-knowledge-base-project2']
         for row, value in zip(tables[0].findall(W + 'tr'), cover_values):
             cell_value(row.findall(W + 'tc')[1], value)
         remove = {6,7,8,9,10,11,12,15,16,17,19,20,26,27,29,30,35,36,38,40,41,42,45,46,48,50,54,55,58}

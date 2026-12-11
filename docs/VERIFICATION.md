@@ -50,4 +50,8 @@ The final ledger update changes documentation only. Source, dependencies, tests,
 
 The note deletion confirmation uses generic selected-note wording rather than an excerpt/ID; it still requires explicit confirmation. Column sorting applies to the current twenty-row page, documented in README.
 
-Human delivery requirements remain: actual pair-work GitHub URL and contributions, student-authored report sections 1.2/2.2, and final Project 2 demonstration with both members speaking. No Canvas upload or remote publication has occurred.
+Human delivery requirements remain: actual contributions, student-authored report sections 1.2/2.2, and final Project 2 demonstration with both members speaking. No Canvas upload has occurred.
+
+## GitHub handoff on 2026-12-11
+
+The user supplied https://github.com/szy09876/paper-knowledge-base-project2 . The empty remote was checked before publishing the existing feature/project2 history without rewriting commits. Git confirmed the new remote branch and configured upstream tracking. The repository URL was added to README and the report cover. This handoff changes documentation only; application code, dependencies, tests, and the executable JAR remain as previously verified.

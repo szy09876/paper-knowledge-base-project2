@@ -2,6 +2,8 @@
 
 A Java desktop library for paper metadata, reading progress, favourites, and research notes. This extends the submitted Project 1 topic and data model with Swing and an Apache Derby Embedded database.
 
+GitHub repository: https://github.com/szy09876/paper-knowledge-base-project2
+
 ## Requirements and startup
 
 - JDK 17 or later; development verification uses JDK 21.
@@ -59,4 +61,4 @@ Desktop tests open and close test windows and use isolated temporary databases. 
 
 The local Git repository records genuine development increments and corrections. `docs/AI_USAGE_LOG.md` distinguishes AI implementation from student input. `docs/UI_REVISIONS.md` links actual UI corrections and tests. `docs/DEMO_SCRIPT.md` provides a recording script.
 
-The pair-work GitHub URL, students' own report sections 1.2/2.2, confirmed contribution percentages, and the final video with both students speaking remain student inputs. The current materials package is not a claim that these items have been completed.
+Students' own report sections 1.2/2.2, confirmed contribution percentages, and the final video with both students speaking remain student inputs. The current materials package is not a claim that these items have been completed.
